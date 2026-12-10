@@ -1,4 +1,4 @@
-import { whatsappManager } from '../services/whatsapp/WhatsappManager.js'
+import { whatsappManager, isWhatsappWorker } from '../services/whatsapp/WhatsappManager.js'
 import {
   procesarRecordatorios,
   triggerAllGyms,
@@ -67,7 +67,8 @@ export async function getStatus(req, res) {
 
   // Auto-restore: si no hay socket activo pero hay creds en DB y módulo habilitado,
   // arrancá la sesión sin pedir QR de nuevo.
-  if (current.status === 'disconnected') {
+  // Fuera de la instancia worker no hay reconexión: connect() no abriría nada.
+  if (current.status === 'disconnected' && isWhatsappWorker()) {
     try {
       if (await isModuleEnabled(gymId)) {
         const { data: creds } = await supabaseAdmin

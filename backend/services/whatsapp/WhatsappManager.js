@@ -26,6 +26,8 @@ const MAX_REPLACED_RECOVERIES = 3
 // tiene su propio timer de recuperación pero también puede reintentarse a mano.
 const RECONNECTABLE_STATES = new Set(['disconnected', 'logged_out', 'number_in_use', 'forbidden'])
 
+export const isWhatsappWorker = () => process.env.WHATSAPP_WORKER === 'true'
+
 const logger = pino({ level: 'silent' })
 
 // Estados internos traducidos. Se usan en el error de sendText, que queda
@@ -143,6 +145,11 @@ class WhatsappManager {
   }
 
   async connect(gymId) {
+    // Solo la instancia con WHATSAPP_WORKER=true abre sesiones. Cualquier otra
+    // (por ejemplo, una API que atiende el panel mientras WhatsApp vive en otro
+    // proceso o está apagado) abriría un segundo socket con las mismas creds.
+    if (!isWhatsappWorker()) return this.getState(gymId)
+
     if (this.connecting.has(gymId)) return this.connecting.get(gymId)
 
     // Si ya hay un socket vivo (conectando/qr/conectado) o cedido por replace,

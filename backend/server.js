@@ -26,6 +26,7 @@ import productosRoutes from "./routes/productos.routes.js"
 import emailsRoutes from "./routes/emails.routes.js"
 import novedadesRoutes from "./routes/novedades.routes.js"
 import whatsappRoutes from "./routes/whatsapp.routes.js"
+import integracionesRoutes from "./routes/integraciones.routes.js"
 import { ensureConnectedGyms } from './services/whatsapp/reminders.js'
 import { workerEnvios } from './services/cola/worker.js'
 
@@ -100,6 +101,7 @@ app.use('/api/payment-methods', paymentMethodsRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/emails', emailsRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/integraciones', integracionesRoutes);
 
 app.get('/ping', (req, res) => res.sendStatus(200));
 if (process.env.NODE_ENV !== 'production') {

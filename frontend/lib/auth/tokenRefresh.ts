@@ -1,5 +1,6 @@
 import axios from 'axios'
 import Cookies from 'js-cookie'
+import { cookieOptions } from './cookieOptions'
 
 type Session = {
   access_token: string
@@ -24,8 +25,8 @@ export function getJwtExpiryMs(token: string): number | null {
 }
 
 function persistSession(session: Session) {
-  Cookies.set('token', session.access_token)
-  Cookies.set('refresh_token', session.refresh_token)
+  Cookies.set('token', session.access_token, cookieOptions())
+  Cookies.set('refresh_token', session.refresh_token, cookieOptions())
 }
 
 function clearSession() {

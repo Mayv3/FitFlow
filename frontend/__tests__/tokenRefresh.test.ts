@@ -79,8 +79,8 @@ describe('refreshAccessToken', () => {
       expect.stringContaining('/api/auth/refresh'),
       { refresh_token: 'refresh-token-abc' }
     );
-    expect(mockedCookiesSet).toHaveBeenCalledWith('token', 'new-access-token');
-    expect(mockedCookiesSet).toHaveBeenCalledWith('refresh_token', 'new-refresh-token');
+    expect(mockedCookiesSet).toHaveBeenCalledWith('token', 'new-access-token', expect.objectContaining({ sameSite: 'lax' }));
+    expect(mockedCookiesSet).toHaveBeenCalledWith('refresh_token', 'new-refresh-token', expect.objectContaining({ sameSite: 'lax' }));
     expect(result).toBe('new-access-token');
   });
 

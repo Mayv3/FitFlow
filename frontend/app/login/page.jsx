@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import Cookies from "js-cookie"
+import { cookieOptions } from "@/lib/auth/cookieOptions"
 import { api } from "@/lib/api"
 import { useRouter } from "next/navigation"
 import { useUser } from "@/context/UserContext"
@@ -67,16 +68,16 @@ const LoginPage = () => {
       const res = await api.post("/api/auth/login", { email, password })
 
       const { session, profile } = res.data
-      Cookies.set("id", String(profile.id))
-      Cookies.set("token", session.access_token)
-      Cookies.set("refresh_token", session.refresh_token)
-      Cookies.set("dni", String(profile.dni))
-      Cookies.set("rol", String(profile.role_id))
-      if (profile.gym_id) Cookies.set("gym_id", profile.gym_id)
+      Cookies.set("id", String(profile.id), cookieOptions())
+      Cookies.set("token", session.access_token, cookieOptions())
+      Cookies.set("refresh_token", session.refresh_token, cookieOptions())
+      Cookies.set("dni", String(profile.dni), cookieOptions())
+      Cookies.set("rol", String(profile.role_id), cookieOptions())
+      if (profile.gym_id) Cookies.set("gym_id", profile.gym_id, cookieOptions())
       else Cookies.remove("gym_id")
-      Cookies.set("name", String(profile.name))
-      Cookies.set("email", String(session.user.email))
-      if (profile?.gyms?.name) Cookies.set("gym_name", String(profile.gyms.name))
+      Cookies.set("name", String(profile.name), cookieOptions())
+      Cookies.set("email", String(session.user.email), cookieOptions())
+      if (profile?.gyms?.name) Cookies.set("gym_name", String(profile.gyms.name), cookieOptions())
 
       sessionStorage.setItem("gym_settings", JSON.stringify(profile?.gyms?.settings || {}))
       sessionStorage.setItem("gym_logo_url", profile?.gyms?.logo_url || "")

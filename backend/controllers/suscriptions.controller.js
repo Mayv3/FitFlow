@@ -8,6 +8,9 @@ import {
   deleteSuscription,
 } from '../services/suscriptions.supabase.js'
 import * as cache from '../utilities/cache.js'
+import { pick } from '../utilities/pick.js'
+
+const EDITABLES = ['plan_id', 'is_active', 'start_at', 'end_at']
 
 export const handleGetSuscriptions = async (req, res) => {
   try {
@@ -99,7 +102,7 @@ export const handleGetGymPlan = async (req, res) => {
 
 export const handleCreateSuscription = async (req, res) => {
   try {
-    const suscription = await createSuscription(req.body)
+    const suscription = await createSuscription(pick(req.body, ['gym_id', ...EDITABLES]))
     res.status(201).json(suscription)
   } catch (err) {
     console.error('Error al crear suscripción:', err)
@@ -110,7 +113,7 @@ export const handleCreateSuscription = async (req, res) => {
 export const handleUpdateSuscription = async (req, res) => {
   try {
     const { id } = req.params
-    const suscription = await updateSuscription(id, req.body)
+    const suscription = await updateSuscription(id, pick(req.body, EDITABLES))
     res.json(suscription)
   } catch (err) {
     console.error('Error al actualizar suscripción:', err)

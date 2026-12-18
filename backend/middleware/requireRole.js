@@ -12,3 +12,11 @@ export function requireRole(...allowedRoles) {
     next()
   }
 }
+
+/** El owner ve cualquier gimnasio; el resto, solo el de su token. */
+export function requireOwnGym(param) {
+  return (req, res, next) => {
+    if (isOwner(req) || (req.gymId && String(req.params[param]) === String(req.gymId))) return next()
+    return res.status(403).json({ error: 'Acceso denegado' })
+  }
+}

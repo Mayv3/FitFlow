@@ -6,6 +6,7 @@ import utc from 'dayjs/plugin/utc.js'
 import timezone from 'dayjs/plugin/timezone.js'
 import { fetchAllPaged } from '../utilities/fetchAllPaged.js'
 import { encolar } from './cola/colaEnvios.js'
+import { escapeHtml, colorSeguro, urlSegura } from '../utilities/html.js'
 dayjs.extend(utc)
 dayjs.extend(timezone)
 
@@ -81,12 +82,12 @@ export async function sendBrevoEmail({ to, subject, text, html }) {
 }
 
 function plantillaVenceHoy(nombre, gymLogo, gymColor, gymName) {
-  const colorPrincipal = gymColor || '#0dc985'
-  const nombreGym = gymName || BRAND_NAME
+  const colorPrincipal = colorSeguro(gymColor, '#0dc985')
+  const nombreGym = escapeHtml(gymName || BRAND_NAME)
   
   // No mostrar logo si es de ui-avatars (es un placeholder)
   const esLogoPlaceholder = gymLogo?.includes('ui-avatars.com')
-  const logo = (gymLogo && !esLogoPlaceholder) ? gymLogo : null
+  const logo = esLogoPlaceholder ? null : urlSegura(gymLogo)
   
   return `
   <div style="background:#f4f6f8;padding:30px;font-family:Arial,Helvetica,sans-serif;">
@@ -96,7 +97,7 @@ function plantillaVenceHoy(nombre, gymLogo, gymColor, gymName) {
         <h1 style="color:white;margin:0;font-size:24px;font-weight:bold;">¡Tu plan vence hoy!</h1>
       </div>
       <div style="padding:25px;color:#333;">
-        <p>Hola <strong>${nombre || 'atleta'}</strong> 👋,</p>
+        <p>Hola <strong>${escapeHtml(nombre) || 'atleta'}</strong> 👋,</p>
         <p>Hoy vence tu plan de entrenamiento. No dejes que se corte tu progreso 💪</p>
       </div>
       <div style="background:#f4f6f8;padding:15px;text-align:center;font-size:12px;color:#777;">
@@ -108,12 +109,12 @@ function plantillaVenceHoy(nombre, gymLogo, gymColor, gymName) {
 }
 
 function plantillaVenceEnTres(nombre, gymLogo, gymColor, gymName) {
-  const colorPrincipal = gymColor || '#0dc985'
-  const nombreGym = gymName || BRAND_NAME
+  const colorPrincipal = colorSeguro(gymColor, '#0dc985')
+  const nombreGym = escapeHtml(gymName || BRAND_NAME)
   
   // No mostrar logo si es de ui-avatars (es un placeholder)
   const esLogoPlaceholder = gymLogo?.includes('ui-avatars.com')
-  const logo = (gymLogo && !esLogoPlaceholder) ? gymLogo : null
+  const logo = esLogoPlaceholder ? null : urlSegura(gymLogo)
   
   return `
   <div style="background:#f4f6f8;padding:30px;font-family:Arial,Helvetica,sans-serif;">
@@ -123,7 +124,7 @@ function plantillaVenceEnTres(nombre, gymLogo, gymColor, gymName) {
         <h1 style="color:white;margin:0;font-size:24px;font-weight:bold;">Tu plan vence en 3 días</h1>
       </div>
       <div style="padding:25px;color:#333;">
-        <p>Hola <strong>${nombre || 'atleta'}</strong> 👋,</p>
+        <p>Hola <strong>${escapeHtml(nombre) || 'atleta'}</strong> 👋,</p>
         <p>Tu plan de entrenamiento vence en 3 días.</p>
         <p>Te recomendamos renovarlo con anticipación para mantener la constancia y aprovechar al máximo tus resultados.</p>
       </div>
@@ -327,10 +328,12 @@ export async function enviarEmailsPorVencer({ previewOnly = true, gymIds = [] } 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'nicopereyra855@gmail.com'
 const FITNESSFLOW_GREEN = '#0dc985'
 
-function plantillaVencimientoGymPlan({ gymName, planName, planPrice, endAt, gymLogo }) {
+function plantillaVencimientoGymPlan({ gymName: nombre, planName: plan, planPrice, endAt, gymLogo }) {
   const fechaVto = dayjs(endAt).format('DD/MM/YYYY')
   const esLogoPlaceholder = gymLogo?.includes('ui-avatars.com')
-  const logo = (gymLogo && !esLogoPlaceholder) ? gymLogo : null
+  const logo = esLogoPlaceholder ? null : urlSegura(gymLogo)
+  const gymName = escapeHtml(nombre)
+  const planName = escapeHtml(plan)
 
   return `<!DOCTYPE html>
 <html lang="es">

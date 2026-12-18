@@ -50,7 +50,7 @@ export const getProductoById = async (req, res) => {
       return res.status(401).json({ message: 'Gym no identificado' })
     }
 
-    const key = `productos:id:${id}`
+    const key = `productos:${gymId}:id:${id}`
     const cached = await cache.get(key)
     if (cached) return res.status(200).json(cached)
 
@@ -142,7 +142,6 @@ export const updateProducto = async (req, res) => {
 
     await Promise.all([
       cache.delPattern(`productos:${gymId}:*`),
-      cache.delPattern(`productos:id:${id}`),
     ])
     return res.status(200).json(productoActualizado)
   } catch (error) {
@@ -167,7 +166,6 @@ export const deleteProducto = async (req, res) => {
 
     await Promise.all([
       cache.delPattern(`productos:${gymId}:*`),
-      cache.delPattern(`productos:id:${id}`),
     ])
     return res.status(200).json({ message: 'Producto eliminado correctamente', producto: productoEliminado })
   } catch (error) {
@@ -199,7 +197,6 @@ export const updateStockProducto = async (req, res) => {
 
     await Promise.all([
       cache.delPattern(`productos:${gymId}:*`),
-      cache.delPattern(`productos:id:${id}`),
     ])
     return res.status(200).json(productoActualizado)
   } catch (error) {

@@ -44,7 +44,7 @@ export const getPago = async (req, res) => {
   try {
     const includeDeleted = parseBool(req.query.includeDeleted);
 
-    const key = `pagos:id:${req.params.id}:del:${includeDeleted}`
+    const key = `pagos:${req.gymId}:id:${req.params.id}:del:${includeDeleted}`
     const cached = await cache.get(key)
     if (cached) return res.json(cached)
 
@@ -68,7 +68,6 @@ export const addPago = async (req, res) => {
     // Si fue venta de producto, el stock cambió en DB => invalidar cache de productos
     if (req.body.producto_id) {
       invalidations.push(cache.delPattern(`productos:${req.gymId}:*`))
-      invalidations.push(cache.delPattern(`productos:id:${req.body.producto_id}`))
     }
     await Promise.all(invalidations)
     res.status(201).json(nuevoPago);
@@ -85,7 +84,6 @@ export const editPago = async (req, res) => {
     const actualizado = await updatePago(req.supa, req.params.id, { alumno_id, plan_id, tipo, service_id, producto_id, hora, fecha_de_pago, fecha_de_venc, responsable, monto_total, items }, { includeDeleted });
     await Promise.all([
       cache.delPattern(`pagos:${req.gymId}:*`),
-      cache.delPattern(`pagos:id:${req.params.id}:*`),
       cache.delPattern(`alumnos:${req.gymId}:*`),
     ])
     res.json(actualizado);
@@ -99,7 +97,6 @@ export const removePago = async (req, res) => {
     const resumen = await deletePago(req.supa, req.params.id); // soft delete + restaura alumno/stock
     await Promise.all([
       cache.delPattern(`pagos:${req.gymId}:*`),
-      cache.delPattern(`pagos:id:${req.params.id}:*`),
       cache.delPattern(`alumnos:${req.gymId}:*`),
       cache.delPattern(`productos:${req.gymId}:*`),
     ])
@@ -115,7 +112,6 @@ export const undeletePago = async (req, res) => {
     const restored = await restorePago(req.supa, req.params.id);
     await Promise.all([
       cache.delPattern(`pagos:${req.gymId}:*`),
-      cache.delPattern(`pagos:id:${req.params.id}:*`),
       cache.delPattern(`alumnos:${req.gymId}:*`),
       cache.delPattern(`productos:${req.gymId}:*`),
     ])

@@ -8,13 +8,14 @@ import {
 } from '../controllers/roles.controller.js'
 import { requireRole } from '../middleware/requireRole.js'
 
-const adminOnly = requireRole(1, 2)
+// roles es global: solo el OWNER la modifica.
+const ownerOnly = requireRole(1)
 
 const router = Router()
 router.get('/', listRoles)
 router.get('/:id', getRole)
-router.post('/', adminOnly, addRole)
-router.put('/:id', adminOnly, editRole)
-router.delete('/:id', adminOnly, removeRole)
+router.post('/', ownerOnly, addRole)
+router.put('/:id', ownerOnly, editRole)
+router.delete('/:id', ownerOnly, removeRole)
 
 export default router

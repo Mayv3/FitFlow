@@ -147,6 +147,12 @@ export async function postTest(req, res) {
   const { jid, text } = req.body || {}
   if (!assertGymAccess(req, gymId)) return res.status(403).json({ error: 'forbidden' })
   if (!jid || !text) return res.status(400).json({ error: 'jid and text required' })
+  if (typeof jid !== 'string' || typeof text !== 'string' || text.length > 1000) {
+    return res.status(400).json({ error: 'jid o texto inválidos' })
+  }
+  if (!(await isModuleEnabled(gymId))) {
+    return res.status(403).json({ error: 'whatsapp_module_disabled' })
+  }
   try {
     await whatsappManager.sendText(gymId, jid, text)
     res.json({ ok: true })
@@ -157,14 +163,10 @@ export async function postTest(req, res) {
 
 // Envía una alerta de prueba al mail configurado (o WA_ALERT_EMAIL) para ver
 // cómo llega el aviso de "WhatsApp caído". No refleja el estado real del gym.
-// Sin JWT: protegido solo por CRON_SECRET (header x-cron-secret o ?secret=)
-// para que no sea un endpoint público que spamee el mail.
+// Sin JWT: la ruta exige CRON_SECRET en el header x-cron-secret (nunca en la
+// URL, que queda en los logs).
 export async function postTestAlert(req, res) {
   const { gymId } = req.params
-  const secret = req.headers['x-cron-secret'] || req.query.secret
-  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'unauthorized' })
-  }
   // ?reason=logged_out permite ver el texto real de cada aviso, no solo el genérico.
   const reason = req.query.reason || 'test_alert'
   try {
@@ -200,10 +202,6 @@ export async function postTriggerGym(req, res) {
 }
 
 export async function postTriggerAll(req, res) {
-  const secret = req.headers['x-cron-secret']
-  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: 'unauthorized' })
-  }
   try {
     const result = await triggerAllGyms({ simulate: false })
     workerEnvios.revisarAhora()
@@ -381,7 +379,7 @@ export async function getMensajes(req, res) {
   if (to) q = q.lt('enviado_at', to)
   const { data, error } = await q
   if (error) return res.status(500).json({ error: error.message })
-  res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120')
+  res.set('Cache-Control', 'private, no-store')
   res.json(data)
 }
 
@@ -423,7 +421,7 @@ export async function getOwnerMensajes(req, res) {
     gym_logo: gymMap[r.gym_id]?.logo_url || null,
   }))
 
-  res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120')
+  res.set('Cache-Control', 'private, no-store')
   res.json({ data: rows })
 }
 
@@ -452,6 +450,6 @@ export async function getMensajesCalendar(req, res) {
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     byDay[key] = (byDay[key] || 0) + 1
   }
-  res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120')
+  res.set('Cache-Control', 'private, no-store')
   res.json({ byDay })
 }

@@ -157,9 +157,10 @@ export function GymThemeEditorSimple({
                 shape: settings.theme.shape,
             }
 
-            await api.put(`/api/gyms/settings`, payload)
+            const { data } = await api.put(`/api/gyms/settings`, payload)
 
-            sessionStorage.setItem("gym_settings", JSON.stringify(payload))
+            // El servidor fusiona el tema con el resto de la configuración.
+            sessionStorage.setItem("gym_settings", JSON.stringify(data?.settings ?? payload))
 
             window.location.reload()
 

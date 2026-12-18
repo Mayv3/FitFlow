@@ -1,5 +1,13 @@
 import { supabaseAdmin } from '../config/supabaseClient.js'
 import { createGym, listGyms, updateGym, softDeleteGym, listDeletedGyms, restoreGym } from '../services/gyms.supabase.js'
+import { isOwner } from '../middleware/requireRole.js'
+import { fusionarTema, gymPublico } from '../utilities/gymSettings.js'
+
+// La respuesta cambia según quién pide: que ninguna caché compartida la guarde.
+const noCompartir = (req, res) => {
+  res.vary('Authorization')
+  if (req.user) res.set('Cache-Control', 'private, no-store')
+}
 
 export async function handleCreateGym(req, res) {
   try {
@@ -24,7 +32,8 @@ export async function handleCreateGym(req, res) {
 export async function handleListGyms(req, res) {
   try {
     const gyms = await listGyms()
-    res.json(gyms)
+    noCompartir(req, res)
+    res.json(req.user && isOwner(req) ? gyms : gyms.map(gymPublico))
   } catch (err) {
     console.error('Error al listar gimnasios:', err)
     res.status(500).json({ error: err.message })
@@ -45,7 +54,11 @@ export async function handleGetGym(req, res) {
 
     if (error) throw error
     if (!data) return res.status(404).json({ error: "Gimnasio no encontrado" })
-    res.json(data)
+
+    // Configuración completa solo para el owner y el personal de ese gimnasio.
+    const completo = req.user && (isOwner(req) || String(req.gymId) === String(data.id))
+    noCompartir(req, res)
+    res.json(completo ? data : gymPublico(data))
   } catch (err) {
     console.error("Error al obtener gimnasio:", err)
     res.status(500).json({ error: err.message })
@@ -55,15 +68,20 @@ export async function handleGetGym(req, res) {
 export const handleUpdateGymSettings = async (req, res) => {
   try {
     const gymId = req.user.app_metadata.gym_id;
-    const settings = req.body
-
     if (!gymId) {
       return res.status(400).json({ error: "No se encontró gym_id en el token" })
     }
 
+    const { data: actual, error: errorActual } = await supabaseAdmin
+      .from("gyms")
+      .select("settings")
+      .eq("id", gymId)
+      .single()
+    if (errorActual) throw errorActual
+
     const { data, error } = await supabaseAdmin
       .from("gyms")
-      .update({ settings: settings })
+      .update({ settings: fusionarTema(actual?.settings, req.body) })
       .eq("id", gymId)
       .select()
       .single()

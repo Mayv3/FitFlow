@@ -13,10 +13,9 @@ import {
     CircularProgress,
 } from '@mui/material'
 import { slugify } from '@/utils/slugify'
-import { api } from '@/lib/api'
 import { notify } from '@/lib/toast'
 import { Gym } from '@/models/Gym/Gym'
-import { portalApi, cerrarSesionPortal, PORTAL_TOKEN_KEY } from '@/lib/portalApi'
+import { portalApi, publicApi, cerrarSesionPortal, PORTAL_TOKEN_KEY } from '@/lib/portalApi'
 import { getApiErrorMessage } from '@/utils/errors/apiError'
 
 export default function GymLoginPage() {
@@ -39,7 +38,7 @@ export default function GymLoginPage() {
             try {
                 setGymLoading(true)
                 // Buscar gym por nombre (el slug es el nombre)
-                const response = await api.get<Gym[]>(`/api/gyms`)
+                const response = await publicApi.get<Gym[]>(`/api/gyms`)
 
                 // Buscar el gym cuyo nombre coincida con el slug
                 const gym = response.data.find((g) =>

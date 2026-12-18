@@ -29,8 +29,7 @@ import Brightness7Icon from '@mui/icons-material/Brightness7'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
 import AccessTimeIcon from '@mui/icons-material/AccessTime'
 import { notify } from '@/lib/toast'
-import { api } from '@/lib/api'
-import { portalApi, cerrarSesionPortal, PORTAL_TOKEN_KEY } from '@/lib/portalApi'
+import { portalApi, publicApi, cerrarSesionPortal, PORTAL_TOKEN_KEY } from '@/lib/portalApi'
 import { useDarkMode } from '@/context/DarkModeContext'
 import { Gym } from '@/models/Gym/Gym'
 import {
@@ -87,7 +86,7 @@ export default function GymPanelPage() {
 
 
                 if (gymId) {
-                    const gymResponse = await api.get<Gym>(
+                    const gymResponse = await publicApi.get<Gym>(
                         `/api/gyms/${gymId}?include_settings=true`
                     )
                     setGymName(gymResponse.data.name || 'Sin Data')

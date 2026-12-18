@@ -15,3 +15,14 @@ export function limitar({ max, minutos = 15, porUsuario = false, soloFallidos = 
     message: { error: mensaje ?? `Demasiados intentos. Probá de nuevo en ${minutos} minutos.` },
   })
 }
+
+// Portal del alumno. Muchos alumnos salen por la misma IP (el wifi del gimnasio).
+
+/**
+ * Ingreso por DNI: solo cuentan los intentos fallidos. Las dos rutas que reciben
+ * un DNI comparten el contador.
+ */
+export const limiteIngresoPortal = limitar({ max: 10, soloFallidos: true })
+
+/** Clases y turnos públicos: tope amplio sobre todos los pedidos. */
+export const limiteTurnosPublicos = limitar({ max: 900 })

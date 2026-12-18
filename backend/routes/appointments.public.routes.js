@@ -2,8 +2,10 @@ import { Router } from 'express';
 import { supabaseAdmin } from '../config/supabaseClient.js';
 import { inscribirAlumnoSesion } from '../services/sesiones.supabase.js';
 import { fechaArgentina } from '../utilities/moment.js';
+import { limiteTurnosPublicos } from '../utilities/limites.js';
 
 const router = Router();
+router.use(limiteTurnosPublicos);
 
 // Obtener servicios/clases de un gimnasio (público)
 router.get('/gym/:gym_id/services', async (req, res) => {

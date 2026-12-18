@@ -366,3 +366,41 @@ describe('portal del alumno: se entra con el DNI', () => {
     assert.equal(fake.tablas.clases_inscripciones.length, 0)
   })
 })
+
+describe('portal del alumno: límite de intentos', () => {
+  // Cada caso usa su propia IP (el server confía en un proxy).
+  const desde = (ip) => ({ 'x-forwarded-for': ip })
+  const ingresar = (ip, dni) => pedir('POST', '/api/auth/gym-login', { headers: desde(ip), body: { gym_id: GYM_A, dni } })
+  const ficha = (ip, dni) => pedir('GET', `/api/auth/gym-alumno/${GYM_A}/${dni}`, { headers: desde(ip) })
+
+  test('10 fallos por IP entre las dos rutas; los ingresos correctos no cuentan', async () => {
+    const wifi = '203.0.113.10'
+    for (let i = 0; i < 30; i++) {
+      assert.equal((await ingresar(wifi, '11111111')).status, 200)
+      assert.equal((await ficha(wifi, '11111111')).status, 200)
+    }
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await ingresar(wifi, '99999999')).status, 404)
+      assert.equal((await ficha(wifi, '99999999')).status, 404)
+    }
+    for (const r of [await ingresar(wifi, '99999999'), await ficha(wifi, '99999999'), await ingresar(wifi, '11111111')]) {
+      assert.equal(r.status, 429)
+      assert.match(r.json.error, /Demasiados intentos/)
+    }
+    assert.equal((await ingresar('203.0.113.11', '11111111')).status, 200)
+  })
+
+  test('las rutas de turnos tienen un tope general por IP', async () => {
+    const ip = '203.0.113.20'
+    const clases = () => pedir('GET', `/api/public/appointments/gym/${GYM_A}/services`, { headers: desde(ip) })
+    for (let i = 0; i < 900; i += 50) {
+      const tanda = await Promise.all(Array.from({ length: 50 }, clases))
+      assert.ok(tanda.every((r) => r.status === 200))
+    }
+    assert.equal((await clases()).status, 429)
+    const alta = await pedir('POST', '/api/public/appointments/session/11/enroll', { headers: desde(ip), body: { alumno_id: 100 } })
+    assert.equal(alta.status, 429)
+    const otra = await pedir('GET', `/api/public/appointments/gym/${GYM_A}/services`, { headers: desde('203.0.113.21') })
+    assert.equal(otra.status, 200)
+  })
+})

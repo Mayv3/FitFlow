@@ -16,7 +16,7 @@ import planesRoutes from './routes/planes.routes.js';
 import paymentMethodsRoutes from './routes/paymentMethods.routes.js';
 import servicesRoutes from './routes/services.routes.js';
 import appointmentsRoutes from "./routes/appointments.routes.js"
-import appointmentsPublicRoutes from "./routes/appointments.public.routes.js"
+import alumnoPortalRoutes from "./routes/alumnoPortal.routes.js"
 import usersRoutes from "./routes/users.routes.js"
 import clasesRoutes from "./routes/clases.routes.js"
 import sesionesRoutes from "./routes/sesiones.routes.js"
@@ -88,7 +88,7 @@ app.use('/api/gyms', gymsRoutes)
 
 app.use('/api/servicios', servicesRoutes);
 
-app.use('/api/public/appointments', appointmentsPublicRoutes);
+app.use('/api/portal', alumnoPortalRoutes);
 app.use("/api/users", verifyToken, usersRoutes)
 app.use('/api/clases', verifyToken, clasesRoutes);
 app.use('/api/sesiones', sesionesRoutes);

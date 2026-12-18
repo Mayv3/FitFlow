@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit'
+import { rateLimit } from 'express-rate-limit'
 
 /**
  * Límite de intentos. Por defecto cuenta por IP; con `porUsuario` (después de

@@ -1,25 +1,8 @@
 /**
  * Tipos del portal publico del alumno (`/gym/[gymSlug]`). Son las respuestas de
- * `/api/auth/gym-*` y `/api/public/appointments/*`, que arman objetos a medida
+ * `/api/portal/*`, que arman objetos a medida
  * en el backend y no coinciden con las filas crudas de las tablas.
  */
-
-/** Fila que devuelve POST /api/auth/gym-login y queda guardada en localStorage. */
-export interface PortalAlumnoSession {
-  id: number
-  nombre: string
-  dni: string
-  email?: string | null
-  telefono?: string | null
-  fecha_nacimiento?: string | null
-  plan_id?: number | null
-  gym_id: string
-  sexo?: string | null
-  fecha_inicio?: string | null
-  fecha_de_vencimiento?: string | null
-  clases_pagadas?: number | null
-  clases_realizadas?: number | null
-}
 
 export interface PortalDatosPersonales {
   id: number
@@ -93,7 +76,7 @@ export interface PortalTotales {
   cantidad_pagos: number
 }
 
-/** Respuesta completa de GET /api/auth/gym-alumno/:gym_id/:dni. */
+/** Respuesta completa de GET /api/portal/me. */
 export interface PortalAlumnoInfo {
   datosPersonales: PortalDatosPersonales
   plan: PortalPlan | null
@@ -105,7 +88,7 @@ export interface PortalAlumnoInfo {
   totales: PortalTotales
 }
 
-/** Clase del gym tal como la lista GET /api/public/appointments/gym/:gym_id/services. */
+/** Clase del gym tal como la lista GET /api/portal/clases. */
 export interface PortalServicio {
   id: number
   nombre: string
@@ -115,8 +98,7 @@ export interface PortalServicio {
 }
 
 /**
- * Sesion de GET /api/public/appointments/service/:service_id/sessions. Los tres
- * ultimos campos solo vienen cuando se manda `alumno_id` en la query.
+ * Sesion de GET /api/portal/clases/:clase_id/sesiones.
  */
 export interface PortalSesion {
   id: number

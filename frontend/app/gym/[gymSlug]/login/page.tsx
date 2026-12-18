@@ -16,7 +16,7 @@ import { slugify } from '@/utils/slugify'
 import { api } from '@/lib/api'
 import { notify } from '@/lib/toast'
 import { Gym } from '@/models/Gym/Gym'
-import { PortalAlumnoSession } from '@/models/Portal/PortalAlumno'
+import { portalApi, cerrarSesionPortal, PORTAL_TOKEN_KEY } from '@/lib/portalApi'
 import { getApiErrorMessage } from '@/utils/errors/apiError'
 
 export default function GymLoginPage() {
@@ -25,6 +25,9 @@ export default function GymLoginPage() {
     const gymSlug = params.gymSlug as string
 
     const [dni, setDni] = useState('')
+    const [codigo, setCodigo] = useState('')
+    // Paso 1: DNI. Paso 2: el código que llegó por mail.
+    const [codigoPedido, setCodigoPedido] = useState(false)
     const [loading, setLoading] = useState(false)
     const [gymLoading, setGymLoading] = useState(true)
     const [gymInfo, setGymInfo] = useState<Gym | null>(null)
@@ -86,34 +89,41 @@ export default function GymLoginPage() {
 
         try {
             setLoading(true)
-            
-            // Buscar alumno por DNI y gym_id
-            const response = await api.post<PortalAlumnoSession>(
-                `/api/auth/gym-login`,
-                {
-                    dni: dni.trim(),
-                    gym_id: gymInfo.id,
-                }
-            )
 
-            const alumno = response.data
+            if (!codigoPedido) {
+                await portalApi.post('/api/portal/codigo', { gym_id: gymInfo.id, dni: dni.trim() })
+                setCodigoPedido(true)
+                return
+            }
 
-            // Guardar datos en localStorage
-            localStorage.setItem('gym_alumno', JSON.stringify(alumno))
+            if (!/^\d{6}$/.test(codigo)) {
+                notify.error('El código tiene 6 números')
+                return
+            }
+
+            const { data } = await portalApi.post<{ token: string }>('/api/portal/verificar', {
+                gym_id: gymInfo.id,
+                dni: dni.trim(),
+                codigo,
+            })
+
+            cerrarSesionPortal()
+            localStorage.setItem(PORTAL_TOKEN_KEY, data.token)
             localStorage.setItem('gym_id', gymInfo.id)
             localStorage.setItem('gym_slug', gymSlug)
 
-            notify.success(`¡Bienvenido ${alumno.nombre}!`)
-            
-            // Redirigir al panel del alumno
             router.push(`/gym/${gymSlug}/panel`)
-            
         } catch (err) {
             console.error('Error en login:', err)
-            notify.error(getApiErrorMessage(err) || 'DNI no encontrado en este gimnasio')
+            notify.error(getApiErrorMessage(err) || 'No pudimos ingresar. Probá de nuevo.')
         } finally {
             setLoading(false)
         }
+    }
+
+    const cambiarDni = () => {
+        setCodigoPedido(false)
+        setCodigo('')
     }
 
     if (gymLoading) {
@@ -196,6 +206,7 @@ export default function GymLoginPage() {
                                     fullWidth
                                     required
                                     autoFocus
+                                    disabled={codigoPedido}
                                     type="text"
                                     inputProps={{
                                         inputMode: 'numeric',
@@ -204,6 +215,26 @@ export default function GymLoginPage() {
                                     helperText="Ingresa tu DNI sin puntos ni espacios"
                                 />
 
+                                {codigoPedido && (
+                                    <>
+                                        <Alert severity="info">
+                                            Si tu DNI está registrado y tiene un email cargado, te enviamos un código.
+                                            ¿No llega? Revisá el spam o pedí en recepción que carguen tu email.
+                                        </Alert>
+                                        <TextField
+                                            label="Código"
+                                            placeholder="6 números"
+                                            value={codigo}
+                                            onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                            fullWidth
+                                            required
+                                            autoFocus
+                                            autoComplete="one-time-code"
+                                            inputProps={{ inputMode: 'numeric', maxLength: 6 }}
+                                        />
+                                    </>
+                                )}
+
                                 <Button
                                     type="submit"
                                     variant="contained"
@@ -211,8 +242,14 @@ export default function GymLoginPage() {
                                     fullWidth
                                     disabled={loading}
                                 >
-                                    {loading ? <CircularProgress size={24} /> : 'Ingresar'}
+                                    {loading ? <CircularProgress size={24} /> : codigoPedido ? 'Ingresar' : 'Enviarme el código'}
                                 </Button>
+
+                                {codigoPedido && (
+                                    <Button variant="text" onClick={cambiarDni} disabled={loading}>
+                                        Cambiar DNI o pedir otro código
+                                    </Button>
+                                )}
                             </Stack>
                         </Box>
 

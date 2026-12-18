@@ -1,7 +1,6 @@
 import express from 'express'
 import rateLimit from 'express-rate-limit'
 import { handleRegisterUser,handleLoginUser , handleLogoutUser, handleRefreshToken, handleForgotPassword, handleResetPassword } from '../controllers/auth.controller.js'
-import { gymLoginController, getAlumnoInfoController } from '../controllers/gymLogin.controller.js'
 import { verifyToken } from '../middleware/auth.js'
 import { requireRole } from '../middleware/requireRole.js'
 import { limitar } from '../utilities/limites.js'
@@ -23,7 +22,5 @@ router.post('/refresh', authLimiter, handleRefreshToken)
 router.post('/logout', verifyToken, handleLogoutUser)
 router.post("/forgot-password", limitar({ max: 10 }), handleForgotPassword)
 router.post("/reset-password", limitar({ max: 20 }), handleResetPassword)
-router.post('/gym-login', gymLoginController)
-router.get('/gym-alumno/:gym_id/:dni', getAlumnoInfoController)
 
 export default router

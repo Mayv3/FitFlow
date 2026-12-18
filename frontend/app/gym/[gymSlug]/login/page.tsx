@@ -246,7 +246,7 @@ export default function GymLoginPage() {
 
                                 {codigoPedido && (
                                     <Button variant="text" onClick={cambiarDni} disabled={loading}>
-                                        Cambiar DNI o pedir otro código
+                                        Cambiar DNI o reenviar el código
                                     </Button>
                                 )}
                             </Stack>

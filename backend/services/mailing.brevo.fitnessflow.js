@@ -39,6 +39,11 @@ function isValidEmail(email = '') {
   return e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
 }
 
+export const ASUNTO_CODIGO_PORTAL = 'Tu código para entrar al portal'
+
+/** Los códigos del portal no son avisos: no van al historial de correos. */
+export const esAvisoDeHistorial = (asunto) => asunto !== ASUNTO_CODIGO_PORTAL
+
 export async function sendBrevoEmail({ to, subject, text, html }) {
   // Validar que el email exista
   if (!to || typeof to !== 'string') {
@@ -792,6 +797,7 @@ export async function backfillBrevoLogs({ fecha = null } = {}) {
     if (!events.length) break
 
     for (const ev of events) {
+      if (!esAvisoDeHistorial(ev.subject)) { saltados++; continue }
       const emailLower = ev.email?.toLowerCase()
       const gymId = gymIdByEmail[emailLower]
       if (!gymId) { sinGym++; continue }

@@ -10,7 +10,6 @@ import rolesRoutes from './routes/roles.routes.js';
 import asistenciasRoutes from './routes/attendance.routes.js';
 import authRoutes from './routes/auth.routes.js'
 import gymsRoutes from './routes/gyms.routes.js'
-import testRoutes from './routes/test.routes.js'
 import statsRoutes from './routes/stats.routes.js'
 import planesRoutes from './routes/planes.routes.js';
 import paymentMethodsRoutes from './routes/paymentMethods.routes.js';
@@ -36,6 +35,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { supaPerRequest } from './middleware/supaPerRequest.js';
 import { cuentaActiva } from './services/cuentas.supabase.js';
+import { ocultarErroresInternos, manejadorDeErrores } from './utilities/errores.js';
 
 // await enviarEmailsPorVencer(); // Comentado - ahora se usa via endpoint
 
@@ -70,6 +70,7 @@ app.use(cors({
 }));
 
 app.use(helmet());
+app.use(ocultarErroresInternos);
 app.use(express.json());
 
 
@@ -105,9 +106,7 @@ app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/integraciones', integracionesRoutes);
 
 app.get('/ping', (req, res) => res.sendStatus(200));
-if (process.env.NODE_ENV !== 'production') {
-  app.use('/api/test', testRoutes);
-}
+app.use(manejadorDeErrores);
 
 const PORT = process.env.PORT || 3001;
 

@@ -157,10 +157,32 @@ export async function forgotPasswordService(email) {
   }
 }
 
+// El enlace de recuperación entrega una sesión con método "otp" (según el flujo,
+// "recovery" o "magiclink"). La app solo inicia sesión con contraseña.
+const METODOS_DE_ENLACE = ['otp', 'recovery', 'magiclink']
+const VIGENCIA_ENLACE_S = 3600
+
+/** Solo llamar con un token que Supabase ya validó: acá no se revisa la firma. */
+export function esDeRecuperacion(token, ahora = Date.now()) {
+  try {
+    const { amr } = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8'))
+    const ok = amr.some((m) => METODOS_DE_ENLACE.includes(m.method) && ahora / 1000 - m.timestamp <= VIGENCIA_ENLACE_S)
+    if (!ok) console.warn('[reset] token rechazado; métodos:', amr.map((m) => m.method).join(','))
+    return ok
+  } catch {
+    return false
+  }
+}
+
 export async function resetPasswordService(access_token, newPassword) {
   try {
     const { data, error: tokenError } = await supabaseAdmin.auth.getUser(access_token)
     if (tokenError || !data?.user) {
+      return { success: false, error: "Token de recuperación inválido o vencido", status: 401 }
+    }
+
+    // Un token de sesión común no alcanza: cambiar así la contraseña no pide la actual.
+    if (!esDeRecuperacion(access_token)) {
       return { success: false, error: "Token de recuperación inválido o vencido", status: 401 }
     }
 

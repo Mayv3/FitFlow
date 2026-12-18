@@ -1,10 +1,12 @@
-import { supabase, supabaseAdmin } from '../config/supabaseClient.js';
+import { supabaseAdmin } from '../config/supabaseClient.js';
+import { assertEnGym } from '../utilities/tenant.js';
 
 const nowISO = () => new Date().toISOString();
 
 
 export async function getPagosPaged({
   supaClient,
+  gymId,
   page = 1,
   limit = 20,
   q = '',
@@ -93,10 +95,13 @@ export async function getPagosPaged({
   ];
 
   let deletedAlumnosMap = {};
-  if (deletedAlumnoIds.length > 0) {
+  // service_role saltea el RLS: sin el filtro de gimnasio, un pago apuntando a
+  // un alumno de otro devolvería su nombre y DNI.
+  if (gymId && deletedAlumnoIds.length > 0) {
     const { data: deletedRows } = await supabaseAdmin
       .from('alumnos')
       .select('id, nombre, dni')
+      .eq('gym_id', gymId)
       .in('id', deletedAlumnoIds);
     deletedAlumnosMap = Object.fromEntries(
       (deletedRows ?? []).map(a => [a.id, a])
@@ -225,6 +230,17 @@ export async function createPago(supaClient, pago) {
     items: insertedItems ?? [],
     metodos_legibles: (insertedItems ?? []).map(i => `${i?.metodo?.nombre ?? '—'} $${i?.monto ?? 0}`),
   };
+}
+
+const REFERENCIAS = { alumno_id: 'alumnos', plan_id: 'planes_precios', service_id: 'servicios', producto_id: 'productos' };
+
+/** Un pago solo puede apuntar a filas del mismo gimnasio. */
+export async function validarReferenciasDePago(datos, gymId) {
+  for (const [campo, tabla] of Object.entries(REFERENCIAS)) {
+    if (datos?.[campo] === undefined || datos[campo] === null || datos[campo] === '') continue;
+    // Editar un pago viejo puede apuntar a algo ya dado de baja.
+    await assertEnGym(supabaseAdmin, tabla, datos[campo], gymId, { soloVigentes: false });
+  }
 }
 
 export async function updatePago(supaClient, id, nuevosDatos, { includeDeleted = false } = {}) {

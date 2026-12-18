@@ -6,6 +6,7 @@ import {
   deletePago,
   restorePago,
   hardDeletePago,
+  validarReferenciasDePago,
 } from '../services/pagos.supabase.js';
 import * as cache from '../utilities/cache.js'
 
@@ -26,6 +27,7 @@ export const listPagos = async (req, res) => {
 
     const result = await getPagosPaged({
       supaClient: req.supa,
+      gymId: req.gymId,
       page,
       limit,
       q,
@@ -60,6 +62,7 @@ export const getPago = async (req, res) => {
 
 export const addPago = async (req, res) => {
   try {
+    await validarReferenciasDePago(req.body, req.gymId);
     const nuevoPago = await createPago(req.supa, req.body);
     const invalidations = [
       cache.delPattern(`pagos:${req.gymId}:*`),
@@ -73,7 +76,7 @@ export const addPago = async (req, res) => {
     res.status(201).json(nuevoPago);
   } catch (error) {
     console.error('[addPago] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 };
 
@@ -81,6 +84,7 @@ export const editPago = async (req, res) => {
   try {
     const includeDeleted = parseBool(req.query.includeDeleted);
     const { alumno_id, plan_id, tipo, service_id, producto_id, hora, fecha_de_pago, fecha_de_venc, responsable, monto_total, items } = req.body
+    await validarReferenciasDePago(req.body, req.gymId);
     const actualizado = await updatePago(req.supa, req.params.id, { alumno_id, plan_id, tipo, service_id, producto_id, hora, fecha_de_pago, fecha_de_venc, responsable, monto_total, items }, { includeDeleted });
     await Promise.all([
       cache.delPattern(`pagos:${req.gymId}:*`),
@@ -88,7 +92,7 @@ export const editPago = async (req, res) => {
     ])
     res.json(actualizado);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 };
 

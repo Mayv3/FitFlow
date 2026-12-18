@@ -227,7 +227,7 @@ export default function PortalPage() {
 
                         <Alert severity="info" sx={{ mt: 2 }}>
                             <Typography variant="body2">
-                                Los alumnos ingresan con su <strong>DNI</strong> y un código que les llega al email cargado en su ficha.
+                                Los alumnos solo necesitan su <strong>DNI</strong> para ingresar.
                                 Asegúrate de que estén registrados en el sistema.
                             </Typography>
                         </Alert>
@@ -317,7 +317,7 @@ export default function PortalPage() {
                                         </li>
                                         <li>
                                             <Typography variant="body2">
-                                                Ingresan con su DNI y un código por email
+                                                Acceden directamente con su DNI
                                             </Typography>
                                         </li>
                                     </Box>

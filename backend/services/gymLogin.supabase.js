@@ -1,8 +1,36 @@
 import { fechaArgentina } from '../utilities/moment.js'
 import { supabaseAdmin } from '../config/supabaseClient.js';
-import { NoEncontradoError } from '../utilities/tenant.js';
 
-export const getAlumnoCompleteInfo = async (alumnoId, gymId) => {
+export const loginByDniAndGym = async (dni, gymId) => {
+    const { data, error } = await supabaseAdmin
+        .from('alumnos')
+        .select(`
+      id,
+      nombre,
+      dni,
+      email,
+      telefono,
+      fecha_nacimiento,
+      plan_id,
+      gym_id,
+      sexo,
+      fecha_inicio,
+      fecha_de_vencimiento,
+      clases_pagadas,
+      clases_realizadas
+    `)
+        .eq('dni', dni)
+        .eq('gym_id', gymId)
+        .is('deleted_at', null)
+        .maybeSingle();
+
+    if (error) throw error;
+    if (!data) throw new Error('Alumno no encontrado en este gimnasio');
+
+    return data;
+};
+
+export const getAlumnoCompleteInfo = async (dni, gymId) => {
     const { data: alumno, error: alumnoError } = await supabaseAdmin
         .from('alumnos')
         .select(`
@@ -20,13 +48,13 @@ export const getAlumnoCompleteInfo = async (alumnoId, gymId) => {
       clases_pagadas,
       clases_realizadas
     `)
-        .eq('id', alumnoId)
+        .eq('dni', dni)
         .eq('gym_id', gymId)
         .is('deleted_at', null)
         .maybeSingle();
 
     if (alumnoError) throw alumnoError;
-    if (!alumno) throw new NoEncontradoError('Alumno no encontrado en este gimnasio');
+    if (!alumno) throw new Error('Alumno no encontrado en este gimnasio');
 
     const [planResult, pagosResult, planesResult, clasesResult] = await Promise.all([
         alumno.plan_id

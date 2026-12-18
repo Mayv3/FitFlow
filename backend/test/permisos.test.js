@@ -2,12 +2,10 @@
 // gimnasios (A y B). No sale de 127.0.0.1.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import net from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { after, before, describe, test } from 'node:test'
 import { crearFakeSupabase } from './helpers/fakeSupabase.js'
-import { crearPortalAuth } from '../utilities/portalAuth.js'
 
 const GYM_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const GYM_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -67,6 +65,10 @@ const tablas = () => ({
     { id: 100, gym_id: GYM_A, dni: '11111111', nombre: 'Alumno A', email: null, deleted_at: null },
     { id: 200, gym_id: GYM_B, dni: '22222222', nombre: 'Alumno B', email: null, deleted_at: null },
   ],
+  pagos: [
+    { id: 501, gym_id: GYM_A, alumno_id: 100, monto_total: 1, deleted_at: null },
+    { id: 502, gym_id: GYM_B, alumno_id: 100, monto_total: 1, deleted_at: null },
+  ],
   productos: [{ id: 7, gym_id: GYM_A, nombre: 'Producto A', deleted_at: null }],
 })
 
@@ -96,7 +98,6 @@ before(async () => {
       SUPABASE_SERVICE_ROLE_KEY: SERVICE,
       BREVO_API_KEY: 'brevo-de-prueba',
       CRON_SECRET: CRON,
-      PORTAL_TOKEN_SECRET: '',
       WHATSAPP_WORKER: 'false',
     },
   })
@@ -308,7 +309,7 @@ describe('gimnasios', () => {
   })
 
   test('las rutas retiradas ya no existen', async () => {
-    for (const ruta of [`/api/gyms/owner/gyms/${GYM_A}/overview`, `/api/servicios/gym/${GYM_A}/public`, `/api/auth/gym-alumno/${GYM_A}/11111111`, '/api/test/dataloader-test']) {
+    for (const ruta of [`/api/gyms/owner/gyms/${GYM_A}/overview`, `/api/servicios/gym/${GYM_A}/public`, '/api/test/dataloader-test']) {
       const r = await pedir('GET', ruta)
       assert.ok(!r.texto.includes('Alumno A'), ruta)
       assert.notEqual(r.status, 200, ruta)
@@ -331,55 +332,37 @@ describe('whatsapp', () => {
   })
 })
 
-describe('portal del alumno', () => {
-  // Token como el que entrega /verificar, con el mismo secreto que deriva el server.
-  async function tokenDe(alumnoId, gymId) {
-    const auth = crearPortalAuth({
-      buscarAlumno: async () => ({ id: alumnoId, email: 'a@ejemplo.test' }),
-      enviarCodigo: async () => {},
-      secreto: () => createHash('sha256').update(`portal-alumno:${SERVICE}`).digest('hex'),
-      generarCodigo: () => '123456',
-    })
-    await auth.pedirCodigo(gymId, '1')
-    return auth.verificar(gymId, '1', '123456').token
-  }
+describe('portal del alumno: se entra con el DNI', () => {
+  test('ingreso y ficha, sin pagos de otro gimnasio', async () => {
+    const login = await pedir('POST', '/api/auth/gym-login', { body: { gym_id: GYM_A, dni: '11111111' } })
+    assert.equal(login.status, 200, login.texto)
+    assert.equal(login.json.nombre, 'Alumno A')
 
-  test('el DNI solo ya no alcanza y la respuesta no revela si existe', async () => {
-    const existe = await pedir('POST', '/api/portal/codigo', { body: { gym_id: GYM_A, dni: '11111111' } })
-    const noExiste = await pedir('POST', '/api/portal/codigo', { body: { gym_id: GYM_A, dni: '99999999' } })
-    assert.equal(existe.status, 200)
-    assert.deepEqual([existe.status, existe.json], [noExiste.status, noExiste.json])
+    const ficha = await pedir('GET', `/api/auth/gym-alumno/${GYM_A}/11111111`)
+    assert.equal(ficha.status, 200, ficha.texto)
+    assert.equal(ficha.json.datosPersonales.id, 100)
+    assert.deepEqual(ficha.json.pagos.map((p) => p.id), [501])
 
-    assert.equal((await pedir('POST', '/api/portal/verificar', { body: { gym_id: GYM_A, dni: '11111111', codigo: '000000' } })).status, 401)
-    assert.equal((await pedir('GET', '/api/portal/me')).status, 401)
-    assert.equal((await pedir('GET', '/api/portal/me', { token: 'adminA' })).status, 401)
+    const otroGym = await pedir('POST', '/api/auth/gym-login', { body: { gym_id: GYM_B, dni: '11111111' } })
+    assert.equal(otroGym.status, 404)
+    assert.equal(otroGym.json.error, 'Alumno no encontrado en este gimnasio')
   })
 
-  test('el gimnasio solo se admite en la forma canónica del uuid', async () => {
-    for (const gym_id of [GYM_A.replaceAll('-', ''), `{${GYM_A}}`, 'cualquiera']) {
-      assert.equal((await pedir('POST', '/api/portal/codigo', { body: { gym_id, dni: '11111111' } })).status, 400, gym_id)
-    }
-    const antes = fake.pedidos.length
-    const r = await pedir('POST', '/api/portal/codigo', { body: { gym_id: GYM_B.toUpperCase(), dni: '22222222' } })
-    assert.equal(r.status, 200)
-    await new Promise((ok) => setTimeout(ok, 200)) // la búsqueda corre después de responder
-    const buscado = fake.pedidos.slice(antes).map((p) => p.query).join(' ')
-    assert.ok(buscado.includes(`eq.${GYM_B}`), buscado)
-  })
+  test('clases, sesiones e inscripciones públicas', async () => {
+    const clases = await pedir('GET', `/api/public/appointments/gym/${GYM_B}/services`)
+    assert.deepEqual(clases.json.map((c) => c.id), [20])
 
-  test('el token de un alumno queda limitado a su gimnasio', async () => {
-    const token = await tokenDe(100, GYM_A)
-    const clases = await pedir('GET', '/api/portal/clases', { token })
-    assert.equal(clases.status, 200, clases.texto)
-    assert.deepEqual(clases.json.map((c) => c.id), [10])
-    assert.equal((await pedir('GET', '/api/portal/clases/20/sesiones', { token })).status, 404)
-    assert.equal((await pedir('POST', '/api/portal/sesiones/21/inscribir', { token })).status, 404)
-    assert.equal((await pedir('POST', '/api/portal/sesiones/21/cancelar', { token })).status, 404)
-    assert.equal(fake.tablas.clases_inscripciones.length, 1)
-  })
+    const sesiones = await pedir('GET', '/api/public/appointments/service/20/sessions?alumno_id=200')
+    assert.equal(sesiones.status, 200, sesiones.texto)
+    assert.equal(sesiones.json[0].inscrito, true)
+    assert.equal(sesiones.json[0].cupos_disponibles, 4)
 
-  test('un token con gimnasio y alumno cruzados no sirve', async () => {
-    const token = await tokenDe(200, GYM_A)
-    assert.equal((await pedir('GET', '/api/portal/me', { token })).status, 401)
+    const alta = await pedir('POST', '/api/public/appointments/session/11/enroll', { body: { alumno_id: 100 } })
+    assert.equal(alta.status, 200, alta.texto)
+    assert.ok(fake.pedidos.some((p) => p.path.endsWith('/rpc/inscribir_alumno_sesion')))
+
+    const baja = await pedir('POST', '/api/public/appointments/session/21/cancel', { body: { alumno_id: 200 } })
+    assert.equal(baja.status, 200, baja.texto)
+    assert.equal(fake.tablas.clases_inscripciones.length, 0)
   })
 })

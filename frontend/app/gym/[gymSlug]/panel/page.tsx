@@ -29,11 +29,13 @@ import Brightness7Icon from '@mui/icons-material/Brightness7'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
 import AccessTimeIcon from '@mui/icons-material/AccessTime'
 import { notify } from '@/lib/toast'
-import { portalApi, publicApi, cerrarSesionPortal, PORTAL_TOKEN_KEY } from '@/lib/portalApi'
+import { api } from '@/lib/api'
+import { publicApi } from '@/lib/publicApi'
 import { useDarkMode } from '@/context/DarkModeContext'
 import { Gym } from '@/models/Gym/Gym'
 import {
     PortalAlumnoInfo,
+    PortalAlumnoSession,
     PortalPago,
     PortalServicio,
     PortalSesion,
@@ -70,18 +72,22 @@ export default function GymPanelPage() {
 
     useEffect(() => {
         const loadData = async () => {
-            const token = localStorage.getItem(PORTAL_TOKEN_KEY)
+            const storedAlumno = localStorage.getItem('gym_alumno')
             const storedSlug = localStorage.getItem('gym_slug')
             const gymId = localStorage.getItem('gym_id')
 
-            if (!token || storedSlug !== gymSlug) {
+            if (!storedAlumno || storedSlug !== gymSlug) {
                 notify.error('Debes iniciar sesión')
                 router.push(`/gym/${gymSlug}/login`)
                 return
             }
 
             try {
-                const alumnoResponse = await portalApi.get<PortalAlumnoInfo>('/api/portal/me')
+                const alumnoBasic: PortalAlumnoSession = JSON.parse(storedAlumno)
+
+                const alumnoResponse = await api.get<PortalAlumnoInfo>(
+                    `/api/auth/gym-alumno/${gymId}/${alumnoBasic.dni}`
+                )
                 setAlumno(alumnoResponse.data)
 
 
@@ -94,7 +100,9 @@ export default function GymPanelPage() {
                     const primaryColor = gymResponse.data?.settings?.colors?.primary || '#2196F3'
                     setGymColor(primaryColor)
 
-                    const serviciosResponse = await portalApi.get<PortalServicio[]>('/api/portal/clases')
+                    const serviciosResponse = await api.get<PortalServicio[]>(
+                        `/api/public/appointments/gym/${gymId}/services`
+                    )
                     setServicios(serviciosResponse.data)
                 }
             } catch (err) {
@@ -110,7 +118,9 @@ export default function GymPanelPage() {
     }, [gymSlug, router])
 
     const handleLogout = () => {
-        cerrarSesionPortal()
+        localStorage.removeItem('gym_alumno')
+        localStorage.removeItem('gym_id')
+        localStorage.removeItem('gym_slug')
         notify.success('Sesión cerrada')
         router.push(`/gym/${gymSlug}/login`)
     }
@@ -121,7 +131,12 @@ export default function GymPanelPage() {
         setLoadingSesiones(true)
 
         try {
-            const response = await portalApi.get<PortalSesion[]>(`/api/portal/clases/${servicio.id}/sesiones`)
+            const response = await api.get<PortalSesion[]>(
+                `/api/public/appointments/service/${servicio.id}/sessions`,
+                {
+                    params: { alumno_id: datosPersonales?.id }
+                }
+            )
             setSesiones(response.data)
         } catch (error) {
             console.error('Error loading sessions:', error)
@@ -138,19 +153,32 @@ export default function GymPanelPage() {
     }
 
     const handleEnroll = async (esFija: boolean) => {
-        if (!selectedSesionId) return
+        if (!datosPersonales?.id || !selectedSesionId) return
 
         setEnrollingSession(selectedSesionId)
         try {
-            await portalApi.post(`/api/portal/sesiones/${selectedSesionId}/inscribir`, { es_fija: esFija })
+            await api.post(
+                `/api/public/appointments/session/${selectedSesionId}/enroll`,
+                {
+                    alumno_id: datosPersonales.id,
+                    es_fija: esFija
+                }
+            )
             notify.success(esFija ? '¡Inscripción fija creada!' : '¡Inscripción exitosa!')
             setEnrollModalOpen(false)
             // Recargar sesiones con barra de progreso
             await reloadSesiones()
             
             // Recargar datos del alumno para actualizar clases inscritas
-            const alumnoResponse = await portalApi.get<PortalAlumnoInfo>('/api/portal/me')
-            setAlumno(alumnoResponse.data)
+            const gymId = localStorage.getItem('gym_id')
+            const storedAlumno = localStorage.getItem('gym_alumno')
+            if (gymId && storedAlumno) {
+                const alumnoBasic: PortalAlumnoSession = JSON.parse(storedAlumno)
+                const alumnoResponse = await api.get<PortalAlumnoInfo>(
+                    `/api/auth/gym-alumno/${gymId}/${alumnoBasic.dni}`
+                )
+                setAlumno(alumnoResponse.data)
+            }
         } catch (error) {
             notify.error(getApiErrorMessage(error) || 'Error en la inscripción')
         } finally {
@@ -159,15 +187,27 @@ export default function GymPanelPage() {
     }
 
     const handleUnenroll = async (sessionId: number) => {
+        if (!datosPersonales?.id) return
+
         setCancelingSession(sessionId)
         try {
-            await portalApi.post(`/api/portal/sesiones/${sessionId}/cancelar`)
+            await api.post(
+                `/api/public/appointments/session/${sessionId}/cancel`,
+                { alumno_id: datosPersonales.id }
+            )
             notify.success('Inscripción cancelada')
             await reloadSesiones()
             
             // Recargar datos del alumno para actualizar clases inscritas
-            const alumnoResponse = await portalApi.get<PortalAlumnoInfo>('/api/portal/me')
-            setAlumno(alumnoResponse.data)
+            const gymId = localStorage.getItem('gym_id')
+            const storedAlumno = localStorage.getItem('gym_alumno')
+            if (gymId && storedAlumno) {
+                const alumnoBasic: PortalAlumnoSession = JSON.parse(storedAlumno)
+                const alumnoResponse = await api.get<PortalAlumnoInfo>(
+                    `/api/auth/gym-alumno/${gymId}/${alumnoBasic.dni}`
+                )
+                setAlumno(alumnoResponse.data)
+            }
         } catch (error) {
             notify.error(getApiErrorMessage(error) || 'Error al cancelar')
         } finally {
@@ -180,7 +220,12 @@ export default function GymPanelPage() {
 
         setReloadingSesiones(true)
         try {
-            const response = await portalApi.get<PortalSesion[]>(`/api/portal/clases/${selectedServicio.id}/sesiones`)
+            const response = await api.get<PortalSesion[]>(
+                `/api/public/appointments/service/${selectedServicio.id}/sessions`,
+                {
+                    params: { alumno_id: datosPersonales?.id }
+                }
+            )
             setSesiones(response.data)
         } catch (error) {
             console.error('Error reloading sessions:', error)

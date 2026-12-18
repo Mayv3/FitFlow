@@ -3,18 +3,21 @@
 -- Se hace pasar por un usuario de cada sede (mismos claims que trae el JWT)
 -- y comprueba que solo ve y escribe datos de su propia sede, en todos los módulos.
 --
+-- Los UUID son de ejemplo: antes de correrlo, reemplazarlos (en una copia local,
+-- fuera del repo) por los de las dos sedes y sus usuarios.
+--
 -- NO DEJA NADA GUARDADO: el bloque termina siempre con una excepción, que deshace
 -- todo lo que insertó. El resultado se lee en el mensaje de esa excepción
 -- (una línea OK / FALLA por chequeo). Se corre en el SQL Editor de Supabase.
 
 do $$
 declare
-  c_carlota constant uuid := '6e513100-c2a4-4db1-ba27-d82f367c246a';
-  c_hergym  constant uuid := 'e0e69af7-3288-479b-af90-39edd0b53e60';
-  -- hergymcarlota@gmail.com (admin de Carlota) / Zuli (admin de HerGym) / Camila (recepcionista de Carlota)
-  claims_carlota constant text := '{"sub":"982fadba-b03d-43c6-89a9-663d41f9566a","role":"authenticated","app_metadata":{"gym_id":"6e513100-c2a4-4db1-ba27-d82f367c246a","role_id":"2"}}';
-  claims_hergym  constant text := '{"sub":"385028a5-433e-4e03-87e0-6d2f74055fd3","role":"authenticated","app_metadata":{"gym_id":"e0e69af7-3288-479b-af90-39edd0b53e60","role_id":"2"}}';
-  claims_recep   constant text := '{"sub":"a724e059-f0ab-4d61-a24f-43af9840077b","role":"authenticated","app_metadata":{"gym_id":"6e513100-c2a4-4db1-ba27-d82f367c246a","role_id":"3"}}';
+  c_carlota constant uuid := '00000000-0000-4000-8000-000000000001';
+  c_hergym  constant uuid := '00000000-0000-4000-8000-000000000002';
+  -- admin de la sede A / admin de la sede B / recepcionista de la sede A
+  claims_carlota constant text := '{"sub":"00000000-0000-4000-8000-000000000003","role":"authenticated","app_metadata":{"gym_id":"00000000-0000-4000-8000-000000000001","role_id":"2"}}';
+  claims_hergym  constant text := '{"sub":"00000000-0000-4000-8000-000000000004","role":"authenticated","app_metadata":{"gym_id":"00000000-0000-4000-8000-000000000002","role_id":"2"}}';
+  claims_recep   constant text := '{"sub":"00000000-0000-4000-8000-000000000005","role":"authenticated","app_metadata":{"gym_id":"00000000-0000-4000-8000-000000000001","role_id":"3"}}';
 
   r text := '';
   fallas int := 0;

@@ -22,7 +22,9 @@ export async function handleListUsers(req, res) {
 export const handleChangePassword = async (req, res) => {
 
   try {
-    const { email, currentPassword, newPassword } = req.body
+    const { currentPassword, newPassword } = req.body
+    // La cuenta es la del token: el mail del body se ignora.
+    const email = req.user.email
 
     if (!email || !currentPassword || !newPassword) {
       return res.status(400).json({ error: "Faltan datos" })

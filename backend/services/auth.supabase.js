@@ -1,4 +1,4 @@
-import { supabase, supabaseAdmin } from '../config/supabaseClient.js'
+import { crearClienteAuth, supabaseAdmin } from '../config/supabaseClient.js'
 import { cuentaActiva } from './cuentas.supabase.js'
 
 export async function registerUser({ email, password, dni, gym_id, role_id, name }) {
@@ -72,7 +72,7 @@ export async function registerUser({ email, password, dni, gym_id, role_id, name
 
 
 export async function loginUser({ email, password }) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  const { data, error } = await crearClienteAuth().auth.signInWithPassword({ email, password })
 
   if (error) {
     let message = "Ocurrió un error inesperado. Intentalo de nuevo."
@@ -124,7 +124,7 @@ export async function loginUser({ email, password }) {
 }
 
 export async function refreshTokenService(refresh_token) {
-  const { data, error } = await supabase.auth.refreshSession({ refresh_token })
+  const { data, error } = await crearClienteAuth().auth.refreshSession({ refresh_token })
 
   if (error || !data.session || !(await cuentaActiva(data.session.user.id))) {
     throw new Error("Sesión inválida o vencida. Iniciá sesión de nuevo.")
@@ -133,20 +133,21 @@ export async function refreshTokenService(refresh_token) {
   return { session: data.session }
 }
 
-export async function logoutUser() {
-  const { error } = await supabase.auth.signOut()
+/** Revoca la sesión a la que pertenece el token (no las de otros dispositivos). */
+export async function logoutUser(accessToken) {
+  const { error } = await supabaseAdmin.auth.admin.signOut(accessToken, 'local')
   if (error) throw error
-  return { message: 'Sesión cerrada' }
 }
 
 export async function forgotPasswordService(email) {
   try {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await crearClienteAuth().auth.resetPasswordForEmail(email, {
       redirectTo: `${process.env.APP_URL}/reset-password`,
     })
 
     if (error) {
-      return { success: false, error: error.message, status: 400 }
+      console.error("Error al pedir el correo de recuperación:", error.message)
+      return { success: false, error: "No se pudo enviar el correo de recuperación", status: 400 }
     }
 
     return { success: true, status: 200 }
@@ -158,22 +159,20 @@ export async function forgotPasswordService(email) {
 
 export async function resetPasswordService(access_token, newPassword) {
   try {
-    const { error: sessionError } = await supabase.auth.setSession({
-      access_token,
-      refresh_token: access_token,
-    })
-
-    if (sessionError) {
+    const { data, error: tokenError } = await supabaseAdmin.auth.getUser(access_token)
+    if (tokenError || !data?.user) {
       return { success: false, error: "Token de recuperación inválido o vencido", status: 401 }
     }
 
-    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    if (String(newPassword).length < 6) {
+      return { success: false, error: "La contraseña debe tener al menos 6 caracteres.", status: 400 }
+    }
+
+    // Por id del dueño del token: nunca a través de una sesión compartida.
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(data.user.id, { password: newPassword })
     if (error) {
-      let msg = error.message
-      if (msg.includes("at least 6 characters")) {
-        msg = "La contraseña debe tener al menos 6 caracteres."
-      }
-      return { success: false, error: msg, status: 400 }
+      console.error("Error al restablecer contraseña:", error.message)
+      return { success: false, error: "No se pudo actualizar la contraseña", status: 400 }
     }
 
     return { success: true, status: 200, message: "Contraseña actualizada correctamente" }

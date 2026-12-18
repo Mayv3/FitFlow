@@ -1,5 +1,4 @@
 import { registerUser, loginUser, logoutUser, refreshTokenService, forgotPasswordService, resetPasswordService } from '../services/auth.supabase.js'
-import { supabaseAdmin } from '../config/supabaseClient.js'
 import { isOwner } from '../middleware/requireRole.js'
 
 export async function handleRegisterUser(req, res) {
@@ -82,11 +81,11 @@ export async function handleRefreshToken(req, res) {
 
 export async function handleLogoutUser(req, res) {
   try {
-    await supabaseAdmin.auth.admin.signOut(req.user.id)
+    await logoutUser(req.headers.authorization.split(' ')[1])
     res.json({ message: 'Sesión cerrada correctamente' })
   } catch (err) {
     console.error('Error en logout:', err)
-    res.status(500).json({ error: err.message })
+    res.status(500).json({ error: 'No se pudo cerrar la sesión' })
   }
 }
 

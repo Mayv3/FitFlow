@@ -1,4 +1,4 @@
-import { supabaseAdmin, supabase } from "../config/supabaseClient.js"
+import { supabaseAdmin, crearClienteAuth } from "../config/supabaseClient.js"
 import { bloquearCuenta } from "./cuentas.supabase.js"
 
 export async function listUsers(gymId) {
@@ -32,7 +32,7 @@ export async function changePasswordService(email, currentPassword, newPassword)
   try {
     // 1. Verificar contraseña actual (login controlado)
     const { data: loginData, error: loginError } =
-      await supabase.auth.signInWithPassword({
+      await crearClienteAuth().auth.signInWithPassword({
         email,
         password: currentPassword,
       })

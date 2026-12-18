@@ -4,6 +4,7 @@ import { handleRegisterUser,handleLoginUser , handleLogoutUser, handleRefreshTok
 import { gymLoginController, getAlumnoInfoController } from '../controllers/gymLogin.controller.js'
 import { verifyToken } from '../middleware/auth.js'
 import { requireRole } from '../middleware/requireRole.js'
+import { limitar } from '../utilities/limites.js'
 
 const router = express.Router()
 
@@ -20,8 +21,8 @@ router.post('/register', authLimiter, verifyToken, requireRole(1, 2), handleRegi
 router.post('/login', authLimiter, handleLoginUser)
 router.post('/refresh', authLimiter, handleRefreshToken)
 router.post('/logout', verifyToken, handleLogoutUser)
-router.post("/forgot-password", handleForgotPassword)
-router.post("/reset-password", handleResetPassword)
+router.post("/forgot-password", limitar({ max: 10 }), handleForgotPassword)
+router.post("/reset-password", limitar({ max: 20 }), handleResetPassword)
 router.post('/gym-login', gymLoginController)
 router.get('/gym-alumno/:gym_id/:dni', getAlumnoInfoController)
 

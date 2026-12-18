@@ -1,4 +1,4 @@
-import { supabase } from '../config/supabaseClient.js'
+import { supabaseAdmin as supabase } from '../config/supabaseClient.js'
 
 export async function getAllRoles() {
   const { data, error } = await supabase

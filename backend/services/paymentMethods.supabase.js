@@ -1,4 +1,4 @@
-import { supabase } from '../config/supabaseClient.js';
+import { supabaseAdmin as supabase } from '../config/supabaseClient.js'
 
 export async function getPaymentMethodsService() {
   const { data, error } = await supabase

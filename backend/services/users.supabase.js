@@ -73,14 +73,17 @@ export async function changePasswordService(email, currentPassword, newPassword)
   }
 }
 
-// gymId: null para no filtrar (owner); cualquier otro valor limita a ese gym.
+// gymId: null para no filtrar (owner); cualquier otro valor limita a ese gym
+// y deja afuera a las cuentas owner, aunque figuren en ese gym.
+const OWNER = 1
+
 export async function updateUserRole(userId, newRoleId, gymId = null) {
   let query = supabaseAdmin
     .from("users")
     .update({ role_id: newRoleId })
     .eq("id", userId)
     .is("deleted_at", null)
-  if (gymId !== null) query = query.eq("gym_id", gymId)
+  if (gymId !== null) query = query.eq("gym_id", gymId).neq("role_id", OWNER)
 
   const { data, error } = await query.select("*").single()
 
@@ -105,7 +108,7 @@ export async function deleteUser(userId, gymId = null) {
     .from("users")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", userId)
-  if (gymId !== null) query = query.eq("gym_id", gymId)
+  if (gymId !== null) query = query.eq("gym_id", gymId).neq("role_id", OWNER)
 
   const { data, error } = await query.select("*").single()
 

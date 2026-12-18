@@ -5,15 +5,17 @@ import { cuentaHabilitada } from '../services/cuentas.supabase.js'
 import { limpiarError } from '../utilities/errores.js'
 import { colorSeguro, escapeHtml, urlSegura } from '../utilities/html.js'
 import { tipoDeImagen } from '../utilities/imagen.js'
-import { crearPortalAuth, CODIGO_MINUTOS, MAX_INTENTOS, TOKEN_DIAS } from '../utilities/portalAuth.js'
+import { crearPortalAuth, CODIGO_MINUTOS, MAX_INTENTOS, MAX_INTENTOS_CODIGO, TOKEN_DIAS } from '../utilities/portalAuth.js'
+import { ASUNTO_CODIGO_PORTAL, esAvisoDeHistorial } from '../services/mailing.brevo.fitnessflow.js'
+import { esDeRecuperacion } from '../services/auth.supabase.js'
 
 describe('código y token del portal', () => {
-  function montar({ alumno = { id: 1, email: 'a@ejemplo.test' }, topeDiario } = {}) {
+  function montar({ alumno = { id: 1, email: 'a@ejemplo.test' }, buscar = async () => alumno, topeDiario } = {}) {
     const reloj = { t: 1_000_000 }
     const enviados = []
     let n = 0
     const auth = crearPortalAuth({
-      buscarAlumno: async () => alumno,
+      buscarAlumno: buscar,
       enviarCodigo: async (m) => enviados.push(m),
       secreto: () => 'secreto-de-prueba',
       ahora: () => reloj.t,
@@ -52,16 +54,55 @@ describe('código y token del portal', () => {
     assert.equal(auth.verificar('h', '123', enviados[0].codigo), null)
   })
 
-  test('limita los pedidos por alumno y el total de mails del día', async () => {
+  test('limita los pedidos de un origen y el total de mails del día', async () => {
     const { auth, enviados, reloj } = montar()
-    for (let i = 0; i < 20; i++) await auth.pedirCodigo('g', '123')
+    for (let i = 0; i < 20; i++) await auth.pedirCodigo('g', '123', 'ip1')
     assert.equal(enviados.length, 1)
-    for (let i = 0; i < 20; i++) { reloj.t += 61_000; await auth.pedirCodigo('g', '123') }
-    assert.equal(enviados.length, 5)
+    for (let i = 0; i < 20; i++) { reloj.t += 61_000; await auth.pedirCodigo('g', '123', 'ip1') }
+    assert.equal(enviados.length, 3)
 
-    const conTope = montar({ topeDiario: 2 })
+    const conTope = montar({ topeDiario: 2, buscar: async (g, dni) => ({ id: dni, email: 'a@ejemplo.test' }) })
     for (const dni of ['1', '2', '3']) await conTope.auth.pedirCodigo('g', dni)
     assert.equal(conTope.enviados.length, 2)
+  })
+
+  test('el cupo de mails es del alumno, se escriba como se escriba el DNI', async () => {
+    const { auth, enviados } = montar()
+    for (let i = 0; i < 50; i++) await auth.pedirCodigo(i % 2 ? 'g' : 'G', '0'.repeat(i % 10) + '123', `ip${i}`)
+    assert.equal(enviados.length, 1)
+  })
+
+  test('un tercero no consume todo el cupo del alumno', async () => {
+    const { auth, enviados, reloj } = montar()
+    for (let i = 0; i < 30; i++) { reloj.t += 13 * 60_000; await auth.pedirCodigo('g', '123', 'tercero') }
+    const antes = enviados.length
+    reloj.t += 61_000
+    await auth.pedirCodigo('g', '123', 'alumno')
+    assert.equal(enviados.length, antes + 1)
+  })
+
+  test('un pedido ajeno reenvía el mismo código, sin extenderlo', async () => {
+    const { auth, enviados, reloj } = montar()
+    await auth.pedirCodigo('g', '123', 'alumno')
+    reloj.t += 3 * 60_000
+    await auth.pedirCodigo('g', '123', 'tercero')
+    assert.equal(enviados[1].codigo, enviados[0].codigo)
+    assert.equal(enviados[1].minutos, CODIGO_MINUTOS - 3)
+    assert.ok(auth.verificar('g', '123', enviados[0].codigo, 'alumno'))
+  })
+
+  test('los errores de un tercero no queman el código del alumno', async () => {
+    const { auth, enviados } = montar()
+    await auth.pedirCodigo('g', '123', 'alumno')
+    for (let i = 0; i < 20; i++) auth.verificar('g', '123', '000000', 'tercero')
+    assert.ok(auth.verificar('g', '123', enviados[0].codigo, 'alumno'))
+  })
+
+  test('el código tiene además un tope de intentos entre todos los orígenes', async () => {
+    const { auth, enviados } = montar()
+    await auth.pedirCodigo('g', '123')
+    for (let i = 0; i < MAX_INTENTOS_CODIGO; i++) auth.verificar('g', '123', '000000', `ip${i}`)
+    assert.equal(auth.verificar('g', '123', enviados[0].codigo, 'alumno'), null)
   })
 
   test('sin email no se manda nada', async () => {
@@ -104,6 +145,21 @@ describe('cuentas', () => {
 })
 
 describe('entradas y salidas', () => {
+  test('los códigos del portal no entran al historial de avisos ni llevan el código en el asunto', () => {
+    assert.equal(esAvisoDeHistorial(ASUNTO_CODIGO_PORTAL), false)
+    assert.equal(esAvisoDeHistorial('Tu plan vence hoy'), true)
+    assert.doesNotMatch(ASUNTO_CODIGO_PORTAL, /\d/)
+  })
+
+  test('reconoce los tokens de un enlace de recuperación', () => {
+    const token = (amr) => `x.${Buffer.from(JSON.stringify({ amr })).toString('base64url')}.x`
+    const timestamp = Math.floor(Date.now() / 1000)
+    for (const method of ['otp', 'recovery', 'magiclink']) assert.equal(esDeRecuperacion(token([{ method, timestamp }])), true, method)
+    assert.equal(esDeRecuperacion(token([{ method: 'password', timestamp }])), false)
+    assert.equal(esDeRecuperacion(token(undefined)), false)
+    assert.equal(esDeRecuperacion('basura'), false)
+  })
+
   test('los errores internos se ocultan y los del negocio no', () => {
     assert.deepEqual(limpiarError(500, { error: 'relation "users" does not exist' }), { error: 'Error interno del servidor' })
     assert.deepEqual(limpiarError(500, { message: 'Error al obtener', error: 'x' }), { error: 'Error interno del servidor' })

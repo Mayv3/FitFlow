@@ -9,8 +9,8 @@ import { after, before, describe, test } from 'node:test'
 import { crearFakeSupabase } from './helpers/fakeSupabase.js'
 import { crearPortalAuth } from '../utilities/portalAuth.js'
 
-const GYM_A = 'gym-a'
-const GYM_B = 'gym-b'
+const GYM_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const GYM_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const ANON = 'anon-de-prueba'
 const SERVICE = 'service-de-prueba'
 const CRON = 'cron-de-prueba'
@@ -24,6 +24,18 @@ const usuarios = {
   bajaA: usuario('u-baja-a', GYM_A, 2),
   gymBorrado: usuario('u-gym-borrado', 'gym-x', 2),
 }
+// Tokens con la forma de los de Supabase: `amr` dice cómo se inició la sesión.
+const jwt = (method, haceSegundos = 0) => {
+  const parte = (v) => Buffer.from(JSON.stringify(v)).toString('base64url')
+  const timestamp = Math.floor(Date.now() / 1000) - haceSegundos
+  return `${parte({ alg: 'HS256' })}.${parte({ amr: [{ method, timestamp }] })}.firma`
+}
+const DE_SESION = jwt('password')
+const DE_ENLACE = jwt('otp')
+const DE_ENLACE_VIEJO = jwt('otp', 7200)
+// La API de administración de Auth exige que el id sea un uuid.
+const conEnlace = usuario('cccccccc-cccc-4ccc-8ccc-cccccccccccc', GYM_A, 3)
+for (const t of [DE_SESION, DE_ENLACE, DE_ENLACE_VIEJO]) usuarios[t] = conEnlace
 const fila = (id, u, extra = {}) => ({
   id, auth_user_id: u.id, gym_id: u.app_metadata.gym_id, role_id: u.app_metadata.role_id,
   name: u.id, deleted_at: null, gyms: { deleted_at: null }, ...extra,
@@ -222,6 +234,20 @@ describe('cuentas', () => {
   })
 })
 
+describe('restablecer contraseña', () => {
+  const restablecer = (access_token) => pedir('POST', '/api/auth/reset-password', { body: { access_token, newPassword: 'nueva-clave' } })
+  const cambios = () => fake.pedidos.filter((p) => p.method === 'PUT' && p.path.startsWith('/auth/v1/admin/users/'))
+
+  test('solo con el token de un enlace reciente, no con el de una sesión', async () => {
+    assert.equal((await restablecer(DE_SESION)).status, 401)
+    assert.equal((await restablecer(DE_ENLACE_VIEJO)).status, 401)
+    assert.equal(cambios().length, 0)
+    const r = await restablecer(DE_ENLACE)
+    assert.equal(r.status, 200, r.texto)
+    assert.equal(cambios().length, 1)
+  })
+})
+
 describe('pagos y caché', () => {
   test('un pago no puede apuntar a un alumno de otro gimnasio', async () => {
     const r = await pedir('POST', '/api/pagos', { token: 'adminA', body: { alumno_id: 200, monto_total: 1 } })
@@ -327,6 +353,18 @@ describe('portal del alumno', () => {
     assert.equal((await pedir('POST', '/api/portal/verificar', { body: { gym_id: GYM_A, dni: '11111111', codigo: '000000' } })).status, 401)
     assert.equal((await pedir('GET', '/api/portal/me')).status, 401)
     assert.equal((await pedir('GET', '/api/portal/me', { token: 'adminA' })).status, 401)
+  })
+
+  test('el gimnasio solo se admite en la forma canónica del uuid', async () => {
+    for (const gym_id of [GYM_A.replaceAll('-', ''), `{${GYM_A}}`, 'cualquiera']) {
+      assert.equal((await pedir('POST', '/api/portal/codigo', { body: { gym_id, dni: '11111111' } })).status, 400, gym_id)
+    }
+    const antes = fake.pedidos.length
+    const r = await pedir('POST', '/api/portal/codigo', { body: { gym_id: GYM_B.toUpperCase(), dni: '22222222' } })
+    assert.equal(r.status, 200)
+    await new Promise((ok) => setTimeout(ok, 200)) // la búsqueda corre después de responder
+    const buscado = fake.pedidos.slice(antes).map((p) => p.query).join(' ')
+    assert.ok(buscado.includes(`eq.${GYM_B}`), buscado)
   })
 
   test('el token de un alumno queda limitado a su gimnasio', async () => {

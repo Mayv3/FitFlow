@@ -1,4 +1,5 @@
 import { supabaseAdmin, supabase } from "../config/supabaseClient.js"
+import { bloquearCuenta } from "./cuentas.supabase.js"
 
 export async function listUsers(gymId) {
   let query = supabaseAdmin
@@ -109,5 +110,9 @@ export async function deleteUser(userId, gymId = null) {
   const { data, error } = await query.select("*").single()
 
   if (error) throw error
+
+  // Sin esto la cuenta de Auth seguía pudiendo iniciar sesión. Si falla, se
+  // avisa: el backend igual la rechaza por deleted_at.
+  if (data?.auth_user_id) await bloquearCuenta(data.auth_user_id)
   return data
 }

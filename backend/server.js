@@ -35,6 +35,7 @@ import { verifyToken } from '../backend/middleware/auth.js'
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { supaPerRequest } from './middleware/supaPerRequest.js';
+import { cuentaActiva } from './services/cuentas.supabase.js';
 
 // await enviarEmailsPorVencer(); // Comentado - ahora se usa via endpoint
 
@@ -125,7 +126,7 @@ io.on('connection', async (socket) => {
     if (!token) return
 
     const { data: { user }, error } = await supabaseAdmin.auth.getUser(token)
-    if (error || !user) return
+    if (error || !user || !(await cuentaActiva(user.id))) return
 
     const gymId = user.app_metadata?.gym_id
     if (typeof gymId === 'string' && gymId) {

@@ -1,4 +1,5 @@
 import { supabase, supabaseAdmin } from '../config/supabaseClient.js'
+import { cuentaActiva } from './cuentas.supabase.js'
 
 export async function registerUser({ email, password, dni, gym_id, role_id, name }) {
   const { data: authList, error: listError } = await supabaseAdmin.auth.admin.listUsers()
@@ -20,6 +21,7 @@ export async function registerUser({ email, password, dni, gym_id, role_id, name
       const { data: updatedAuth, error: updateAuthError } =
         await supabaseAdmin.auth.admin.updateUserById(existingAuthUser.id, {
           password,
+          ban_duration: 'none', // se bloqueó al eliminarlo
           user_metadata: { dni, gym_id, role_id, name },
           app_metadata: { gym_id, role_id }, // llave de inquilino para RLS (no manipulable)
         })
@@ -98,6 +100,7 @@ export async function loginUser({ email, password }) {
 
   const { session, user } = data
   if (!session || !user) throw new Error("Error en la autenticación: sesión o usuario no disponibles")
+  if (!(await cuentaActiva(user.id))) throw new Error("Correo o contraseña incorrectos")
 
   // supabaseAdmin (service_role) para que el fetch del perfil no dependa del RLS
   // ni de la sesion del cliente anon compartido (ver backend/sql/rls_multitenant.sql)
@@ -123,7 +126,7 @@ export async function loginUser({ email, password }) {
 export async function refreshTokenService(refresh_token) {
   const { data, error } = await supabase.auth.refreshSession({ refresh_token })
 
-  if (error || !data.session) {
+  if (error || !data.session || !(await cuentaActiva(data.session.user.id))) {
     throw new Error("Sesión inválida o vencida. Iniciá sesión de nuevo.")
   }
 

@@ -30,23 +30,21 @@ export async function handleListClases(req, res) {
 // Obtener una clase por ID
 export async function handleGetClase(req, res) {
   try {
-    const clase = await getClaseById(req.params.id);
+    const clase = await getClaseById(req.params.id, req.gymId);
     if (!clase) {
       return res.status(404).json({ error: 'Clase no encontrada' });
     }
     res.json(clase);
   } catch (error) {
     console.error('[handleGetClase] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 
 // Crear una nueva clase
 export async function handleAddClase(req, res) {
   try {
-    const payload = { ...req.body, gym_id: req.gymId };
-
-    const nueva = await createClase(payload);
+    const nueva = await createClase(req.body, req.gymId);
 
     req.app.get('io')
       ?.to(`gym:${nueva.gym_id}`)
@@ -62,9 +60,9 @@ export async function handleAddClase(req, res) {
 // Editar una clase
 export async function handleEditClase(req, res) {
   try {
-    const prev = await getClaseById(req.params.id).catch(() => null);
+    const prev = await getClaseById(req.params.id, req.gymId).catch(() => null);
 
-    const actualizada = await updateClase(req.params.id, req.body);
+    const actualizada = await updateClase(req.params.id, req.body, req.gymId);
 
     res.json(actualizada);
 
@@ -85,14 +83,14 @@ export async function handleEditClase(req, res) {
     }
   } catch (error) {
     console.error('[handleEditClase] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 
 // Eliminar una clase
 export async function handleRemoveClase(req, res) {
   try {
-    const { before } = await deleteClase(req.params.id);
+    const { before } = await deleteClase(req.params.id, req.gymId);
 
     req.app.get('io')
       ?.to(`gym:${before.gym_id}`)
@@ -103,7 +101,7 @@ export async function handleRemoveClase(req, res) {
     res.sendStatus(204);
   } catch (error) {
     console.error('[handleRemoveClase] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 

@@ -1,6 +1,9 @@
 import { supabaseAdmin } from '../config/supabaseClient.js';
-import { getAlumnoById } from './alumnos.supabase.js';
 import { fechaArgentina } from '../utilities/moment.js';
+import { assertEnGym, exigirGym, NoEncontradoError } from '../utilities/tenant.js';
+import { pick } from '../utilities/pick.js';
+
+const EDITABLES = ['dia_semana', 'hora_inicio', 'capacidad'];
 
 // El backend es la capa confiable: usa service_role y saltea el RLS (que es un
 // safety-net para acceso REST directo con anon key). El aislamiento por gimnasio
@@ -9,7 +12,9 @@ const supabase = supabaseAdmin;
 
 // ==================== SESIONES ====================
 
-export async function getSesionesByClase(claseId) {
+export async function getSesionesByClase(claseId, gymId) {
+  await assertEnGym(supabase, 'clases', claseId, gymId);
+
   // 1) Traer sesiones
   const { data: sesiones, error: sesionesError } = await supabase
     .from("clases_sesiones")
@@ -38,6 +43,7 @@ export async function getSesionesByClase(claseId) {
     const { data: alumnosDb, error: alumnosError } = await supabaseAdmin
       .from("alumnos")
       .select("id, nombre, dni, email, fecha_de_vencimiento")
+      .eq("gym_id", gymId)
       .in("id", alumnoIds);
 
     if (alumnosError) throw alumnosError;
@@ -80,10 +86,11 @@ export async function getSesionesByClase(claseId) {
 
 
 // Crear una sesión
-export async function createSesion(sesion) {
+export async function createSesion(sesion, gymId) {
+  await assertEnGym(supabase, 'clases', sesion?.clase_id, gymId);
   const { data, error } = await supabase
     .from('clases_sesiones')
-    .insert(sesion)
+    .insert({ ...pick(sesion, EDITABLES), clase_id: sesion.clase_id, gym_id: gymId })
     .select('*')
     .single();
 
@@ -92,35 +99,41 @@ export async function createSesion(sesion) {
 }
 
 // Actualizar una sesión
-export async function updateSesion(id, nuevosDatos) {
+export async function updateSesion(id, nuevosDatos, gymId) {
+  exigirGym(gymId);
   const { data, error } = await supabase
     .from('clases_sesiones')
-    .update(nuevosDatos)
+    .update(pick(nuevosDatos, EDITABLES))
     .eq('id', id)
+    .eq('gym_id', gymId)
     .is('deleted_at', null)
     .select('*')
-    .single();
+    .maybeSingle();
 
   if (error) throw error;
+  if (!data) throw new NoEncontradoError('Sesión no encontrada');
   return data;
 }
 
 // Eliminar una sesión (soft delete)
-export async function deleteSesion(id) {
+export async function deleteSesion(id, gymId) {
+  exigirGym(gymId);
   const { data: before, error: e1 } = await supabase
     .from('clases_sesiones')
     .select('*')
     .eq('id', id)
+    .eq('gym_id', gymId)
     .is('deleted_at', null)
     .maybeSingle();
 
   if (e1) throw e1;
-  if (!before) throw new Error('Sesión no encontrada o ya eliminada');
+  if (!before) throw new NoEncontradoError('Sesión no encontrada o ya eliminada');
 
   const { error: e2 } = await supabaseAdmin
     .from('clases_sesiones')
     .update({ deleted_at: new Date().toISOString() })
-    .eq('id', before.id);
+    .eq('id', before.id)
+    .eq('gym_id', gymId);
 
   if (e2) throw e2;
 
@@ -143,6 +156,11 @@ const INSCRIPCION_ERRORES = {
  * bloquea la sesión mientras cuenta e inserta, así dos inscripciones
  * simultáneas no pueden pasar la capacidad. Lo usan el panel y el portal.
  */
+export async function assertInscripcionEnGym({ sesion_id, alumno_id, gym_id }) {
+  await assertEnGym(supabase, 'clases_sesiones', sesion_id, gym_id);
+  await assertEnGym(supabase, 'alumnos', alumno_id, gym_id);
+}
+
 export async function inscribirAlumnoSesion({ sesion_id, alumno_id, gym_id = null, es_fija = false }) {
   const { data, error } = await supabase.rpc('inscribir_alumno_sesion', {
     p_sesion_id: sesion_id,
@@ -162,7 +180,8 @@ export async function inscribirAlumnoSesion({ sesion_id, alumno_id, gym_id = nul
 }
 
 // Cambiar estado fija/temporal de una inscripción
-export async function toggleEsFijaInscripcion({ sesion_id, alumno_id, es_fija }) {
+export async function toggleEsFijaInscripcion({ sesion_id, alumno_id, es_fija, gym_id }) {
+  await assertEnGym(supabase, 'clases_sesiones', sesion_id, gym_id);
   const { data, error } = await supabase
     .from('clases_inscripciones')
     .update({ es_fija })
@@ -176,7 +195,8 @@ export async function toggleEsFijaInscripcion({ sesion_id, alumno_id, es_fija })
 }
 
 // Desinscribir alumno de una sesión
-export async function desinscribirAlumnoSesion({ sesion_id, alumno_id }) {
+export async function desinscribirAlumnoSesion({ sesion_id, alumno_id, gym_id }) {
+  await assertEnGym(supabase, 'clases_sesiones', sesion_id, gym_id);
   const { error } = await supabase
     .from('clases_inscripciones')
     .delete()
@@ -188,7 +208,8 @@ export async function desinscribirAlumnoSesion({ sesion_id, alumno_id }) {
 }
 
 // Obtener inscripciones de un alumno
-export async function getInscripcionesByAlumno(alumno_id) {
+export async function getInscripcionesByAlumno(alumno_id, gym_id) {
+  await assertEnGym(supabase, 'alumnos', alumno_id, gym_id, { soloVigentes: false });
   const { data, error } = await supabase
     .from('clases_inscripciones')
     .select(`

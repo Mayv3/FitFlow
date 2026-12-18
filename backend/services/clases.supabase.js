@@ -1,5 +1,9 @@
 import { fechaArgentina } from '../utilities/moment.js'
 import { supabaseAdmin } from '../config/supabaseClient.js';
+import { exigirGym, NoEncontradoError } from '../utilities/tenant.js';
+import { pick } from '../utilities/pick.js';
+
+const EDITABLES = ['nombre', 'descripcion', 'capacidad_default', 'color'];
 
 // El backend es la capa confiable: usa service_role y saltea el RLS (que es un
 // safety-net para acceso REST directo con anon key). El aislamiento por gimnasio
@@ -79,7 +83,8 @@ export async function getClasesService({ gymId, page, limit, q = '' }) {
 }
 
 // Obtener una clase por ID con sus sesiones
-export async function getClaseById(id) {
+export async function getClaseById(id, gymId) {
+  exigirGym(gymId);
   const { data, error } = await supabase
     .from('clases')
     .select(`
@@ -95,6 +100,7 @@ export async function getClaseById(id) {
       )
     `)
     .eq('id', id)
+    .eq('gym_id', gymId)
     .is('deleted_at', null)
     .maybeSingle();
 
@@ -123,10 +129,11 @@ export async function getClaseById(id) {
 }
 
 // Crear una nueva clase
-export async function createClase(clase) {
+export async function createClase(clase, gymId) {
+  exigirGym(gymId);
   const { data, error } = await supabase
     .from('clases')
-    .insert(clase)
+    .insert({ ...pick(clase, EDITABLES), gym_id: gymId })
     .select('*')
     .single();
 
@@ -135,35 +142,41 @@ export async function createClase(clase) {
 }
 
 // Actualizar una clase
-export async function updateClase(id, nuevosDatos) {
+export async function updateClase(id, nuevosDatos, gymId) {
+  exigirGym(gymId);
   const { data, error } = await supabase
     .from('clases')
-    .update(nuevosDatos)
+    .update(pick(nuevosDatos, EDITABLES))
     .eq('id', id)
+    .eq('gym_id', gymId)
     .is('deleted_at', null)
     .select('*')
-    .single();
+    .maybeSingle();
 
   if (error) throw error;
+  if (!data) throw new NoEncontradoError('Clase no encontrada');
   return data;
 }
 
 // Eliminar una clase (soft delete)
-export async function deleteClase(id) {
+export async function deleteClase(id, gymId) {
+  exigirGym(gymId);
   const { data: before, error: e1 } = await supabase
     .from('clases')
     .select('*')
     .eq('id', id)
+    .eq('gym_id', gymId)
     .is('deleted_at', null)
     .maybeSingle();
 
   if (e1) throw e1;
-  if (!before) throw new Error('Clase no encontrada o ya eliminada');
+  if (!before) throw new NoEncontradoError('Clase no encontrada o ya eliminada');
 
   const { error: e2 } = await supabaseAdmin
     .from('clases')
     .update({ deleted_at: new Date().toISOString() })
-    .eq('id', before.id);
+    .eq('id', before.id)
+    .eq('gym_id', gymId);
 
   if (e2) throw e2;
 

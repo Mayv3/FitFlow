@@ -4,6 +4,7 @@ import {
   updateSesion,
   deleteSesion,
   inscribirAlumnoSesion,
+  assertInscripcionEnGym,
   desinscribirAlumnoSesion,
   toggleEsFijaInscripcion,
   getInscripcionesByAlumno,
@@ -13,19 +14,18 @@ import {
 export async function handleGetSesionesByClase(req, res) {
   try {
     const claseId = req.params.claseId;
-    const sesiones = await getSesionesByClase(claseId);
+    const sesiones = await getSesionesByClase(claseId, req.gymId);
     res.json(sesiones);
   } catch (err) {
     console.error('[handleGetSesionesByClase] Error:', err);
-    res.status(500).json({ message: err.message ?? 'Error obteniendo sesiones' });
+    res.status(err.status ?? 500).json({ message: err.message ?? 'Error obteniendo sesiones' });
   }
 }
 
 // Crear sesión
 export async function handleAddSesion(req, res) {
   try {
-    const payload = { ...req.body, gym_id: req.gymId };
-    const nueva = await createSesion(payload);
+    const nueva = await createSesion(req.body, req.gymId);
 
     req.app.get('io')
       ?.to(`gym:${req.gymId}`)
@@ -34,14 +34,14 @@ export async function handleAddSesion(req, res) {
     return res.status(201).json(nueva);
   } catch (error) {
     console.error('[handleAddSesion] Error:', error);
-    return res.status(400).json({ error: error.message });
+    return res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 
 // Editar sesión
 export async function handleEditSesion(req, res) {
   try {
-    const actualizada = await updateSesion(req.params.id, req.body);
+    const actualizada = await updateSesion(req.params.id, req.body, req.gymId);
     res.json(actualizada);
 
     req.app.get('io')
@@ -49,14 +49,14 @@ export async function handleEditSesion(req, res) {
       .emit('sesion:updated', { sesion: actualizada });
   } catch (error) {
     console.error('[handleEditSesion] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 
 // Eliminar sesión
 export async function handleRemoveSesion(req, res) {
   try {
-    const { before } = await deleteSesion(req.params.id);
+    const { before } = await deleteSesion(req.params.id, req.gymId);
 
     req.app.get('io')
       ?.to(`gym:${req.gymId}`)
@@ -65,7 +65,7 @@ export async function handleRemoveSesion(req, res) {
     res.sendStatus(204);
   } catch (error) {
     console.error('[handleRemoveSesion] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 
@@ -73,6 +73,7 @@ export async function handleRemoveSesion(req, res) {
 export async function handleInscribirAlumno(req, res) {
   try {
     const { sesion_id, alumno_id, es_fija = false } = req.body;
+    await assertInscripcionEnGym({ sesion_id, alumno_id, gym_id: req.gymId });
     const inscripcion = await inscribirAlumnoSesion({ sesion_id, alumno_id, gym_id: req.gymId, es_fija });
 
     req.app.get('io')
@@ -82,7 +83,7 @@ export async function handleInscribirAlumno(req, res) {
     res.status(201).json(inscripcion);
   } catch (error) {
     console.error('[handleInscribirAlumno] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 
@@ -90,7 +91,7 @@ export async function handleInscribirAlumno(req, res) {
 export async function handleDesinscribirAlumno(req, res) {
   try {
     const { sesion_id, alumno_id } = req.body;
-    await desinscribirAlumnoSesion({ sesion_id, alumno_id });
+    await desinscribirAlumnoSesion({ sesion_id, alumno_id, gym_id: req.gymId });
 
     req.app.get('io')
       ?.to(`gym:${req.gymId}`)
@@ -99,7 +100,7 @@ export async function handleDesinscribirAlumno(req, res) {
     res.sendStatus(204);
   } catch (error) {
     console.error('[handleDesinscribirAlumno] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 
@@ -107,7 +108,7 @@ export async function handleDesinscribirAlumno(req, res) {
 export async function handleToggleEsFija(req, res) {
   try {
     const { sesion_id, alumno_id, es_fija } = req.body;
-    const inscripcion = await toggleEsFijaInscripcion({ sesion_id, alumno_id, es_fija });
+    const inscripcion = await toggleEsFijaInscripcion({ sesion_id, alumno_id, es_fija, gym_id: req.gymId });
 
     req.app.get('io')
       ?.to(`gym:${req.gymId}`)
@@ -116,7 +117,7 @@ export async function handleToggleEsFija(req, res) {
     res.json(inscripcion);
   } catch (error) {
     console.error('[handleToggleEsFija] Error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status ?? 400).json({ error: error.message });
   }
 }
 
@@ -124,10 +125,10 @@ export async function handleToggleEsFija(req, res) {
 export async function handleGetInscripcionesByAlumno(req, res) {
   try {
     const alumnoId = req.params.alumnoId;
-    const inscripciones = await getInscripcionesByAlumno(alumnoId);
+    const inscripciones = await getInscripcionesByAlumno(alumnoId, req.gymId);
     res.json(inscripciones);
   } catch (err) {
     console.error('[handleGetInscripcionesByAlumno] Error:', err);
-    res.status(500).json({ message: err.message ?? 'Error obteniendo inscripciones' });
+    res.status(err.status ?? 500).json({ message: err.message ?? 'Error obteniendo inscripciones' });
   }
 }

@@ -1,23 +1,28 @@
 import express from 'express'
 import {
   enviarEmailsPorVencer,
-  enviarPruebaPlantillas,
   previewVencimientoGymPlans,
   enviarEmailsVencimientoGymPlans,
-  enviarTestVencimientoGymPlan,
   getGymEmailLogs,
   backfillBrevoLogs
 } from '../services/mailing.brevo.fitnessflow.js'
 import { workerEnvios } from '../services/cola/worker.js'
+import { verifyToken } from '../middleware/auth.js'
+import { requireRole } from '../middleware/requireRole.js'
+import { requireCronOrOwner } from '../middleware/cronAuth.js'
 
 const router = express.Router()
+
+// Ninguna ruta de este router es pública: envían correo o devuelven datos de
+// todos los gimnasios. El cron manda `x-cron-secret`; el panel, el JWT del owner.
+const soloOwner = [verifyToken, requireRole(1)]
 
 /**
  * POST /api/emails/preview-vencimientos
  * Modo prueba - muestra en consola quiénes recibirían los emails sin enviar nada
  * Body (opcional): { gymIds: ['gym-id-1', 'gym-id-2'] }
  */
-router.post('/preview-vencimientos', async (req, res) => {
+router.post('/preview-vencimientos', requireCronOrOwner, async (req, res) => {
   try {
     const gymIds = (req.body && req.body.gymIds) ? req.body.gymIds : []
     const resultado = await enviarEmailsPorVencer({ previewOnly: true, gymIds })
@@ -28,7 +33,7 @@ router.post('/preview-vencimientos', async (req, res) => {
     })
   } catch (error) {
     console.error('❌ Error en preview:', error)
-    res.status(500).json({ error: error.message })
+    res.status(500).json({ error: 'No se pudo completar la operación de correo' })
   }
 })
 
@@ -39,7 +44,7 @@ router.post('/preview-vencimientos', async (req, res) => {
  * Body (opcional): { gymIds: ['gym-id-1', 'gym-id-2'] }
  * CUIDADO: Esto realmente envía correos
  */
-router.post('/enviar-vencimientos', async (req, res) => {
+router.post('/enviar-vencimientos', requireCronOrOwner, async (req, res) => {
   try {
     const gymIds = (req.body && req.body.gymIds) ? req.body.gymIds : []
     const resultado = await enviarEmailsPorVencer({ previewOnly: false, gymIds })
@@ -51,25 +56,7 @@ router.post('/enviar-vencimientos', async (req, res) => {
     })
   } catch (error) {
     console.error('❌ Error al enviar vencimientos:', error)
-    res.status(500).json({ error: error.message })
-  }
-})
-
-/**
- * POST /api/emails/prueba-plantillas
- * Envía las dos plantillas de prueba a tu email personal (nicopereyra@gmail.com)
- * Útil para verificar que las plantillas HTML se ven correctas
- */
-router.post('/prueba-plantillas', async (req, res) => {
-  try {
-    await enviarPruebaPlantillas()
-    res.json({ 
-      success: true, 
-      message: 'Plantillas de prueba enviadas a tu email personal'
-    })
-  } catch (error) {
-    console.error('❌ Error al enviar plantillas de prueba:', error)
-    res.status(500).json({ error: error.message })
+    res.status(500).json({ error: 'No se pudo completar la operación de correo' })
   }
 })
 
@@ -82,7 +69,7 @@ router.post('/prueba-plantillas', async (req, res) => {
  * Preview: muestra qué gimnasios tienen el plan vencido o por vencer,
  * con todos sus datos, sin enviar ningún mail.
  */
-router.get('/preview-vencimiento-gym-plans', async (req, res) => {
+router.get('/preview-vencimiento-gym-plans', requireCronOrOwner, async (req, res) => {
   try {
     const resultado = await previewVencimientoGymPlans()
     res.json({
@@ -92,7 +79,7 @@ router.get('/preview-vencimiento-gym-plans', async (req, res) => {
     })
   } catch (error) {
     console.error('❌ Error en preview gym plans:', error)
-    res.status(500).json({ error: error.message })
+    res.status(500).json({ error: 'No se pudo completar la operación de correo' })
   }
 })
 
@@ -102,7 +89,7 @@ router.get('/preview-vencimiento-gym-plans', async (req, res) => {
  * de cada gimnasio cuyo plan venció o está por vencer.
  * CUIDADO: Esto realmente envía correos.
  */
-router.post('/enviar-vencimiento-gym-plans', async (req, res) => {
+router.post('/enviar-vencimiento-gym-plans', requireCronOrOwner, async (req, res) => {
   try {
     const resultado = await enviarEmailsVencimientoGymPlans()
     res.json({
@@ -112,26 +99,7 @@ router.post('/enviar-vencimiento-gym-plans', async (req, res) => {
     })
   } catch (error) {
     console.error('❌ Error al enviar vencimiento gym plans:', error)
-    res.status(500).json({ error: error.message })
-  }
-})
-
-/**
- * POST /api/emails/test-vencimiento-gym-plan
- * Envía un mail de prueba a nicopereyra855@gmail.com para ver cómo
- * se vería el mail de vencimiento que recibe el administrador.
- */
-router.post('/test-vencimiento-gym-plan', async (req, res) => {
-  try {
-    const resultado = await enviarTestVencimientoGymPlan()
-    res.json({
-      success: true,
-      message: 'Email de prueba enviado a nicopereyra855@gmail.com',
-      data: resultado
-    })
-  } catch (error) {
-    console.error('❌ Error al enviar test gym plan:', error)
-    res.status(500).json({ error: error.message })
+    res.status(500).json({ error: 'No se pudo completar la operación de correo' })
   }
 })
 
@@ -139,7 +107,7 @@ router.post('/test-vencimiento-gym-plan', async (req, res) => {
  * GET /api/emails/logs
  * Devuelve historial de emails enviados a gimnasios, agrupados por gimnasio.
  */
-router.get('/logs', async (req, res) => {
+router.get('/logs', soloOwner, async (req, res) => {
   try {
     const limit = req.query.limit ? Math.min(parseInt(req.query.limit, 10) || 500, 2000) : 500
     let backfill = null
@@ -148,14 +116,14 @@ router.get('/logs', async (req, res) => {
         backfill = await backfillBrevoLogs({})
       } catch (e) {
         console.error('⚠️ Backfill on /logs failed:', e.message)
-        backfill = { error: e.message }
+        backfill = { error: 'No se pudo sincronizar con Brevo' }
       }
     }
     const data = await getGymEmailLogs({ limit })
     res.json({ success: true, data, backfill })
   } catch (error) {
     console.error('❌ Error obteniendo logs de emails:', error)
-    res.status(500).json({ error: error.message })
+    res.status(500).json({ error: 'No se pudo completar la operación de correo' })
   }
 })
 
@@ -164,14 +132,14 @@ router.get('/logs', async (req, res) => {
  * Trae eventos "sent" desde Brevo y los inserta en gym_email_logs.
  * Body opcional: { fecha: 'YYYY-MM-DD' }. Default: hoy (America/Argentina/Cordoba).
  */
-router.post('/backfill-brevo', async (req, res) => {
+router.post('/backfill-brevo', requireCronOrOwner, async (req, res) => {
   try {
     const fecha = req.body?.fecha || null
     const data = await backfillBrevoLogs({ fecha })
     res.json({ success: true, data })
   } catch (error) {
     console.error('❌ Error backfill Brevo:', error)
-    res.status(500).json({ error: error.message })
+    res.status(500).json({ error: 'No se pudo completar la operación de correo' })
   }
 })
 

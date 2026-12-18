@@ -320,21 +320,6 @@ export async function enviarEmailsPorVencer({ previewOnly = true, gymIds = [] } 
   return { encolados, ya_encolados: repetidos, sin_email: sinEmail }
 }
 
-export async function enviarPruebaPlantillas() {
-  const to = 'nicopereyra@gmail.com'
-  const nombre = 'Nico'
-  const subjectHoy = '📅 ¡Tu plan vence hoy!'
-  const subjectTres = '⚠️ Tu plan vence en 3 días'
-
-  const htmlHoy = plantillaVenceHoy(nombre)
-  const textHoy = `${subjectHoy}\n\nPrueba de visualización de la plantilla de vencimiento HOY.\n\n— ${BRAND_NAME}`
-  await sendBrevoEmail({ to, subject: subjectHoy, text: textHoy, html: htmlHoy })
-
-  const htmlTres = plantillaVenceEnTres(nombre)
-  const textTres = `${subjectTres}\n\nPrueba de visualización de la plantilla de vencimiento en 3 días.\n\n— ${BRAND_NAME}`
-  await sendBrevoEmail({ to, subject: subjectTres, text: textTres, html: htmlTres })
-}
-
 // ===================================================================
 //  VENCIMIENTO DE PLANES DE GIMNASIOS (Suscripciones a FitnessFlow)
 // ===================================================================
@@ -836,25 +821,4 @@ export async function backfillBrevoLogs({ fecha = null } = {}) {
   }
 
   return { fecha: dia, insertados, saltados, sin_gym: sinGym }
-}
-
-/**
- * TEST: Envía un mail de prueba a nicopereyra855@gmail.com para ver cómo se ve
- */
-export async function enviarTestVencimientoGymPlan() {
-  const TEST_EMAIL = 'nicopereyra855@gmail.com'
-
-  const subject = '🧪 [TEST] Vencimiento de plan — Gimnasio Demo'
-  const html = plantillaVencimientoGymPlan({
-    gymName: 'Gimnasio Demo',
-    planName: 'Plan Profesional',
-    planPrice: 15000,
-    endAt: dayjs().subtract(2, 'day').toISOString(),
-    gymLogo: null,
-  })
-  const text = 'Este es un email de prueba para verificar la plantilla de vencimiento de plan de gimnasio.\n\n— Fitness Flow'
-
-  await sendBrevoEmail({ to: TEST_EMAIL, subject, text, html })
-
-  return { enviado: true, email: TEST_EMAIL }
 }

@@ -2,7 +2,6 @@ import express from 'express'
 import { handleCreateGym, handleListGyms, handleGetGym, handleUpdateGymSettings, handleSoftDeleteGym, handleListDeletedGyms, handleRestoreGym, handleUpdateGym } from '../controllers/gyms.controller.js'
 import { verifyToken } from '../middleware/auth.js'
 import { requireRole } from '../middleware/requireRole.js'
-import { getGymOverview } from '../services/gyms.supabase.js'
 
 const router = express.Router()
 
@@ -18,5 +17,4 @@ router.put("/settings", verifyToken, requireRole(1, 2), handleUpdateGymSettings)
 router.put('/:id', verifyToken, requireRole(1), handleUpdateGym)
 router.patch('/:id/delete', verifyToken, requireRole(1), handleSoftDeleteGym)
 router.patch('/:id/restore', verifyToken, requireRole(1), handleRestoreGym)
-router.get("/owner/gyms/:gym_id/overview", getGymOverview)
 export default router

@@ -11,7 +11,7 @@ export const listServicios = async (req, res) => {
     const page = Number(req.query.page ?? 1);
     const limit = Number(req.query.limit ?? 20);
     const q = String(req.query.q ?? '');
-    const gymId = req.gymId ?? req.params.gym_id
+    const gymId = req.gymId
 
     const key = `servicios:${gymId}:p:${page}:l:${limit}:q:${q}`
     const cached = await cache.get(key)
